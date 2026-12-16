@@ -1,5 +1,7 @@
 # CareBridge Live
 
+> 🌐 Language: **English** | [中文](README.zh-CN.md)
+
 **2026 Hospital-at-Home & 48-Hour Post-Discharge Care Transition Co-Pilot (CMS TCM `CPT 99495 / 99496`)**
 
 [![Python 3.12+](https://img.shields.io/badge/Python-3.12%2B-3776AB?logo=python&logoColor=white)](pyproject.toml)
