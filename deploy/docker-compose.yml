@@ -1,0 +1,178 @@
+# CareBridge Live — Full 2026 Multi-Profile Docker Compose
+# Profiles:
+#   core          : Postgres+pgvector, Redis 7, Temporal + UI, World Portals, Unified Gateway
+#   voice         : LiveKit WebRTC SFU + Next.js TypeScript Command Console
+#   gpu           : SGLang RadixAttention + XGrammar + Multi-LoRA
+#   gpu-vllm      : vLLM V1 + APC + XGrammar + Multi-LoRA
+#   observability : Prometheus
+
+services:
+  postgres:
+    image: pgvector/pgvector:pg16
+    profiles: ["core"]
+    environment:
+      POSTGRES_USER: carebridge
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-carebridge}
+      POSTGRES_DB: carebridge
+    ports:
+      - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - ../services/memory_events/postgres_schema.sql:/docker-entrypoint-initdb.d/01_schema.sql:ro
+
+  redis:
+    image: redis:7-alpine
+    profiles: ["core"]
+    ports:
+      - "127.0.0.1:${REDIS_PORT:-6379}:6379"
+
+  temporal:
+    image: temporalio/auto-setup:1.25
+    profiles: ["core"]
+    depends_on:
+      - postgres
+    environment:
+      DB: postgres12
+      DB_PORT: 5432
+      POSTGRES_USER: carebridge
+      POSTGRES_PWD: ${POSTGRES_PASSWORD:-carebridge}
+      POSTGRES_SEEDS: postgres
+    ports:
+      - "127.0.0.1:7233:7233"
+
+  temporal-ui:
+    image: temporalio/ui:2.32.0
+    profiles: ["core"]
+    depends_on:
+      - temporal
+    environment:
+      TEMPORAL_ADDRESS: temporal:7233
+    ports:
+      - "127.0.0.1:8088:8080"
+
+  pharmacy-portal:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile.backend
+    profiles: ["core"]
+    command: ["uvicorn", "world.pharmacy_portal.app:app", "--host", "0.0.0.0", "--port", "8101"]
+    ports:
+      - "127.0.0.1:8101:8101"
+
+  dme-lab-portal:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile.backend
+    profiles: ["core"]
+    command: ["uvicorn", "world.dme_lab_portal.app:app", "--host", "0.0.0.0", "--port", "8102"]
+    ports:
+      - "127.0.0.1:8102:8102"
+
+  carebridge-gateway:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile.backend
+    profiles: ["core"]
+    depends_on:
+      - postgres
+      - redis
+      - temporal
+      - pharmacy-portal
+      - dme-lab-portal
+    environment:
+      CAREBRIDGE_BACKEND: docker
+      DATABASE_URL: postgresql://carebridge:${POSTGRES_PASSWORD:-carebridge}@postgres:5432/carebridge
+      REDIS_URL: redis://redis:6379/0
+      TEMPORAL_ADDRESS: temporal:7233
+      PHARMACY_PORTAL_URL: http://pharmacy-portal:8101
+      DME_LAB_PORTAL_URL: http://dme-lab-portal:8102
+      TEACHER_LLM_BASE_URL: ${TEACHER_LLM_BASE_URL:-https://api.deepseek.com/v1}
+      TEACHER_LLM_API_KEY: ${TEACHER_LLM_API_KEY:-}
+    ports:
+      - "127.0.0.1:8000:8000"
+
+  temporal-worker:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile.backend
+    profiles: ["core"]
+    depends_on:
+      - temporal
+      - pharmacy-portal
+      - dme-lab-portal
+    command: ["python", "-m", "services.orchestrator.worker_main"]
+    environment:
+      CAREBRIDGE_BACKEND: docker
+      TEMPORAL_ADDRESS: temporal:7233
+      PHARMACY_PORTAL_URL: http://pharmacy-portal:8101
+      DME_LAB_PORTAL_URL: http://dme-lab-portal:8102
+
+  livekit:
+    image: livekit/livekit-server:latest
+    profiles: ["voice"]
+    command: --dev --bind 0.0.0.0
+    ports:
+      - "127.0.0.1:7880:7880"
+      - "127.0.0.1:7881:7881"
+
+  web-console:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile.web
+      args:
+        NEXT_PUBLIC_GATEWAY_URL: http://localhost:8000
+    profiles: ["voice"]
+    depends_on:
+      - carebridge-gateway
+    ports:
+      - "127.0.0.1:3000:3000"
+
+  sglang-server:
+    image: lmsysorg/sglang:latest
+    profiles: ["gpu"]
+    command: >
+      python3 -m sglang.launch_server
+      --model-path ${STUDENT_LLM_MODEL:-Qwen/Qwen2.5-7B-Instruct-AWQ}
+      --host 0.0.0.0
+      --port 8010
+      --grammar-backend xgrammar
+      --enable-radix-attention
+      --mem-fraction-static 0.82
+    ports:
+      - "127.0.0.1:8010:8010"
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]
+
+  vllm-v1-server:
+    image: vllm/vllm-openai:latest
+    profiles: ["gpu-vllm"]
+    environment:
+      VLLM_USE_V1: "1"
+    command: >
+      --model ${STUDENT_LLM_MODEL:-Qwen/Qwen2.5-7B-Instruct-AWQ}
+      --port 8010
+      --enable-prefix-caching
+      --enable-lora
+      --guided-decoding-backend xgrammar
+      --gpu-memory-utilization 0.85
+    ports:
+      - "127.0.0.1:8010:8010"
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]
+
+  prometheus:
+    image: prom/prometheus:latest
+    profiles: ["observability"]
+    volumes:
+      - ./observability/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+    ports:
+      - "127.0.0.1:9090:9090"

@@ -1,0 +1,35 @@
+name: CareBridge Live CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  python-quality-and-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      - run: uv venv --python 3.12 .venv
+      - run: uv pip install --python .venv/bin/python -e ".[dev]"
+      - run: .venv/bin/playwright install --with-deps chromium
+      - run: .venv/bin/ruff check services world eval scripts tests
+      - run: .venv/bin/ruff format --check services world eval scripts tests
+      - run: .venv/bin/mypy --ignore-missing-imports services world eval scripts
+      - run: .venv/bin/pytest -v
+      - run: .venv/bin/python -m eval.run_benchmarks
+
+  web-console-build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/web
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - run: npm ci || npm install
+      - run: npm run typecheck
+      - run: npm run build
