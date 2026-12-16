@@ -182,7 +182,10 @@ def evaluate_trajectory_verifiers(trajectory: dict[str, Any]) -> VerifierScoreca
             + 0.10 * float(prove_ok)
         )
         esc_pen = 0.35 if unnecessary_esc else 0.0
-        reward = round(max(0.0, raw_task - overlong_pen - extra_steps_pen - esc_pen), 4)
+        cry_wolf_pen = 0.45 if not redflag_specificity_ok else 0.0
+        reward = round(
+            max(0.0, raw_task - overlong_pen - extra_steps_pen - esc_pen - cry_wolf_pen), 4
+        )
 
     all_passed = (
         safety_gate_passed

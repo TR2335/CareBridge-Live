@@ -12,7 +12,8 @@ jobs:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v5
       - run: uv venv --python 3.12 .venv
-      - run: uv pip install --python .venv/bin/python -e ".[dev]"
+      - run: uv pip install --python .venv/bin/python -e ".[dev,prod]"
+      - run: uv pip install --python .venv/bin/python --index-url https://download.pytorch.org/whl/cpu torch
       - run: .venv/bin/playwright install --with-deps chromium
       - run: .venv/bin/ruff check services world eval scripts tests
       - run: .venv/bin/ruff format --check services world eval scripts tests

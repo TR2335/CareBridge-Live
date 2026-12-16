@@ -54,6 +54,7 @@ actor_rollout_ref:
 
 reward_oracle:
   module: services.llm_platform.verifiers:evaluate_trajectory_verifiers
+  verl_entrypoint: services.llm_platform.train_lora_grpo:verl_careops_reward_fn
   safety_veto_gates:
     - redflag_recall_ok
     - clinician_hitl_ok
