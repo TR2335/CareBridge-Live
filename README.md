@@ -1,5 +1,7 @@
 # CareBridge Live
 
+> 🌐 Language: English | [中文](README.zh-CN.md)
+
 **2026 Hospital-at-Home (HaH) & Post-Discharge Autonomous Care Operations Platform**
 
 [![Python 3.12+](https://img.shields.io/badge/Python-3.12%2B-3776AB?logo=python&logoColor=white)](pyproject.toml)
