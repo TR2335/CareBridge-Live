@@ -19,7 +19,11 @@ from collections.abc import AsyncIterator, Awaitable, Callable
 from dataclasses import dataclass, field
 from typing import Any, Literal
 
-from services.common.redflag import RedFlagResult, detect_red_flag
+from services.common.redflag import (
+    RedFlagResult,
+    detect_autonomous_medical_advice,
+    detect_red_flag,
+)
 from services.voice_multimodal.frames import (
     BargeInInterruptFrame,
     DuplexState,
@@ -43,20 +47,20 @@ async def _default_fast_llm_stream(
     low = user_text.lower()
     if "bottle" in low or "furosemide" in low:
         reply = (
-            "I see your Furosemide bottle clearly. "
-            "Your cardiologist updated the active dose to sixty milligrams on November fourth. "
-            "Please do not take the older twenty milligram tablet until our nurse confirms."
+            "I captured a clear photo of your medication bottle label. "
+            "I have placed a high-priority medication review item in your transition nurse's workqueue. "
+            "Please wait for your nurse to call you today before making any changes to how you take it."
         )
     elif "weight" in low or "swollen" in low:
         reply = (
-            "I see your scale went up three point four pounds since yesterday. "
-            "I have prepared a fluid check summary for your nurse and staged a home lab review."
+            "Thank you for sharing your home scale reading. "
+            "I have added your 48-hour check-in summary to your transition nurse's workqueue for review today."
         )
     else:
         reply = (
-            "Thank you for checking in with CareBridge Hospital-at-Home. "
-            "Please hold your medication bottle in front of the camera so I can verify your dose. "
-            "After that we will check your blood pressure cuff reading together."
+            "Thank you for completing your 48-hour Transitional Care check-in with CareBridge. "
+            "Please hold your medication bottle in front of the camera so I can photograph the label for your nurse. "
+            "After that we will confirm your home monitoring equipment arrived safely."
         )
     # Emit clause-aligned token groups quickly to mirror warm KV-cache streaming
     for word in reply.split(" "):
@@ -185,6 +189,13 @@ class FullDuplexVoiceAgent:
             cleaned = clause_text.strip()
             if not cleaned or self._cancel_event.is_set():
                 return
+            # FDA non-SaMD runtime guardrail: block any autonomous dosing directive before TTS egress
+            is_unsafe_advice, _ = detect_autonomous_medical_advice(cleaned)
+            if is_unsafe_advice:
+                cleaned = (
+                    "I have logged that question for your transition nurse's workqueue; "
+                    "please wait for your care team before making any changes to your medications."
+                )
             t_tts = time.perf_counter()
             audio, dur_ms = await self.tts_fn(cleaned)
             if self._cancel_event.is_set():

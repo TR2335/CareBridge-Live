@@ -32,6 +32,10 @@ from prometheus_client import Counter, generate_latest
 from pydantic import BaseModel
 
 from services.common.config import Settings, get_settings
+from services.common.fhir_tcm import (
+    build_fhir_r4_transition_bundle,
+    evaluate_cms_tcm_rpm_compliance,
+)
 from services.common.idempotency import make_order_idempotency_key
 from services.common.schemas import (
     ClinicianApprovalDecision,
@@ -323,6 +327,12 @@ async def _execute_portal_order_live_or_asgi(
 
     ledger.record(pathway_id, receipt)
     return receipt, captured_preview
+
+
+class NormalizePGHDPayload(BaseModel):
+    patient_id: str = "PT-1042"
+    scale_csv_raw: str = "\ufeffdate;weight_kg\n2026-11-05;84.10\n2026-11-06;85.65\n"
+    glucose_csv_raw: str = "ts,glucose_mmol_l\n08:00,3.6\n12:00,7.4\n18:00,11.2\n22:00,6.5\n"
 
 
 def create_gateway_app(
@@ -957,6 +967,85 @@ def create_gateway_app(
         eps = generate_patient_disjoint_episodes(n_patients=40, episodes_per_patient=2)
         return JSONResponse(
             {"hygiene": verify_split_hygiene(eps), "canaries": run_reward_hacking_canaries()}
+        )
+
+    # ---------------- Hospital EHR Interoperability (HL7 FHIR R4 + CMS TCM/RPM) ----------------
+
+    @app.post("/api/sandbox/normalize-pghd")
+    def sandbox_normalize_pghd(
+        body: NormalizePGHDPayload,
+        principal: Principal = Depends(require_any_auth),
+    ) -> JSONResponse:
+        REQUESTS_COUNTER.labels(endpoint="normalize_pghd").inc()
+        res = sandbox.normalize_heterogeneous_pghd(
+            patient_id=body.patient_id,
+            scale_csv_raw=body.scale_csv_raw,
+            glucose_csv_raw=body.glucose_csv_raw,
+        )
+        audit_logger.record(
+            principal=principal,
+            action="sandbox_normalize_pghd",
+            resource_id=body.patient_id,
+            outcome="ALLOWED",
+            detail={"isolation_tier": res["isolation_tier"]},
+        )
+        return JSONResponse(res)
+
+    @app.get("/api/fhir/Bundle/{patient_id}")
+    def export_fhir_tcm_bundle(
+        patient_id: str,
+        hours_since_discharge: float = 36.0,
+        rpm_transmission_days_30d: int = 18,
+        clinical_staff_minutes_logged: int = 24,
+        principal: Principal = Depends(require_clinician),
+    ) -> JSONResponse:
+        """Export HL7 FHIR R4 Care-Transition Bundle & CMS CPT 99495/99496 + 99454/99457 Audit."""
+        REQUESTS_COUNTER.labels(endpoint="fhir_bundle").inc()
+        latest_pw = next(
+            (p for p in reversed(list(pathways.values())) if p.get("patient_id") == patient_id),
+            None,
+        )
+        telem = latest_pw.get("telemetry_audit") if latest_pw else None
+        staged = latest_pw.get("staged_orders", []) if latest_pw else []
+        chk = checklists.get(patient_id)
+        med_conflicts = [
+            a.med_reconciliation
+            for a in (chk.assessments if chk else [])
+            if a.med_reconciliation is not None and a.med_reconciliation.status != "MATCH"
+        ]
+        tcm_audit = evaluate_cms_tcm_rpm_compliance(
+            patient_id=patient_id,
+            hours_since_discharge=hours_since_discharge,
+            outreach_completed=True,
+            med_rec_checked=True,
+            readmission_risk_score=float(
+                latest_pw.get("readmission_risk_score", 0.78) if latest_pw else 0.78
+            ),
+            has_active_med_conflict=len(med_conflicts) > 0,
+            has_urgent_telemetry_anomaly=bool(telem and telem.get("anomalies")),
+            rpm_transmission_days_30d=rpm_transmission_days_30d,
+            clinical_staff_minutes_logged=clinical_staff_minutes_logged,
+        )
+        bundle = build_fhir_r4_transition_bundle(
+            patient_id=patient_id,
+            pathway_id=latest_pw.get("pathway_id") if latest_pw else None,
+            telemetry_audit=telem,
+            med_conflicts=med_conflicts,
+            staged_orders=staged,
+            tcm_audit=tcm_audit,
+        )
+        audit_logger.record(
+            principal=principal,
+            action="export_fhir_r4_tcm_bundle",
+            resource_id=patient_id,
+            outcome="ALLOWED",
+            detail={"cpt": tcm_audit.eligible_tcm_cpt, "resources": bundle["total"]},
+        )
+        return JSONResponse(
+            {
+                "cms_tcm_audit": tcm_audit.model_dump(mode="json"),
+                "fhir_r4_bundle": bundle,
+            }
         )
 
     return app

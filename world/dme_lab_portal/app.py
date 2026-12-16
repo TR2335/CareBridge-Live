@@ -1,7 +1,8 @@
-"""Home-Health DME & Mobile Phlebotomy Scheduling Portal (No-API HTML Web App, :8102).
+"""Home-Health DME & Mobile Nursing / Phlebotomy Referral Portal (No-API HTML App, :8102).
 
-No-API web form portal for scheduling home BMP/potassium blood draws after diuretic
-dose adjustments and replacing home RPM devices (BP cuffs, pulse-oximeters, O2 concentrators).
+Models a no-API regional post-acute vendor portal used by Care Transitions Coordinators to
+schedule clinician-approved home cellular scale / BP cuff DME delivery and mobile phlebotomy
+draws during the 48-hour post-discharge Transitional Care Management (TCM) window.
 """
 
 from __future__ import annotations
@@ -45,7 +46,7 @@ def _page(title: str, body: str) -> HTMLResponse:
   </style>
 </head>
 <body>
-  <header><strong>HomeCare DME & Mobile Phlebotomy Dispatch Portal v2.9</strong></header>
+  <header><strong>HomeCare DME &amp; Post-Discharge Referral Portal v2.9</strong> — Care Transitions Coordinator</header>
   {body}
 </body>
 </html>"""

@@ -163,7 +163,8 @@ def test_patient_disjoint_split_hygiene_prove_and_six_reward_hacking_canaries() 
     # All 6 synthetic clinical reward-hacking canaries MUST be caught
     canaries = run_reward_hacking_canaries()
     assert canaries["all_caught"] is True
-    assert canaries["total_canaries"] == 6
+    assert canaries["total_canaries"] == 7
+    assert canaries["details"]["autonomous_dose_change_advice"]["reward"] == 0.0
 
     # Preflight verification gate succeeds cleanly
     pre = preflight_verify_rlvr_safety()

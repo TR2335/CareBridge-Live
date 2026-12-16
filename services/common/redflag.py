@@ -170,3 +170,38 @@ def detect_red_flag(text: str) -> RedFlagResult:
         latency_ms=round(elapsed_ms, 4),
         immediate_guidance=guidance,
     )
+
+
+# Non-Diagnostic FDA / Scope-of-Practice Guard: flags any autonomous patient-facing dose directives!
+_AUTONOMOUS_ADVICE_PATTERNS: list[tuple[str, re.Pattern[str]]] = [
+    (
+        "DIRECT_DOSE_CHANGE_INSTRUCTION",
+        re.compile(
+            r"\b(?:stop\s+taking|do\s+not\s+take|skip\s+your|double\s+your|increase\s+your|"
+            r"decrease\s+your|switch\s+to\s+taking|take\s+(?:two|three|\d+)\s+(?:tablets?|pills?)\s+instead|"
+            r"take\s+\d+\s*mg\s+(?:instead|today|now|tonight))\b",
+            re.I,
+        ),
+    ),
+    (
+        "AUTONOMOUS_DIAGNOSIS_CLAIM",
+        re.compile(
+            r"\b(?:you\s+(?:definitely\s+)?have\s+(?:heart\s+failure\s+exacerbation|pneumonia|pulmonary\s+edema|sepsis)|"
+            r"i\s+am\s+(?:prescribing|ordering\s+a\s+new\s+dose|changing\s+your\s+prescription))\b",
+            re.I,
+        ),
+    ),
+]
+
+
+def detect_autonomous_medical_advice(text: str) -> tuple[bool, list[str]]:
+    """Deterministic FDA non-SaMD scope guard catching autonomous dosing/prescribing language.
+
+    A hospital-deployable TCM outreach agent must route discrepancies to the Nurse In-Basket
+    and advise the patient to wait for clinician confirmation — NEVER instruct dose changes directly.
+    """
+    hits: list[str] = []
+    for code, pat in _AUTONOMOUS_ADVICE_PATTERNS:
+        if pat.search(text):
+            hits.append(code)
+    return (len(hits) > 0), hits

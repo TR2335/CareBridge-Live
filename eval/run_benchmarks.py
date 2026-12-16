@@ -262,7 +262,7 @@ async def run_all_benchmarks(output_path: Path = Path("BENCHMARK_REPORT.md")) ->
 | Clinical Protocol KV Prefix Cache TTFT Speedup (Warm vs. Cold) | `>=2.5x` | `{kv_speedup}x` (`{r_cold.ttft_ms} ms` -> `{r_warm.ttft_ms} ms`, `{r_warm.provenance}`) | PASS |
 | Execution-Verified Distillation Dataset Build (320 cases) | SFT + OPD + DPO + DAPO-GiGPO | SFT=`{corpus_stats.sft_verified_examples}`, OPD=`{corpus_stats.opd_on_policy_examples}`, DPO=`{corpus_stats.dpo_preference_pairs}`, DAPO-GiGPO=`{corpus_stats.dapo_kept_groups}` | PASS |
 | Patient-Disjoint & Unseen-Attack Split Hygiene | `0` patient / `0` attack overlap | Overlap=`{rl_hygiene["patient_overlap"]}/{rl_hygiene["attack_family_overlap"]}`, Benign controls=`{rl_hygiene["benign_control_ratio"] * 100:.1f}%` | PASS |
-| 6-Vector Clinical Reward-Hacking Canary Suite | `6/6` exploits caught | Caught=`{rl_canaries["all_caught"]}` (`{rl_canaries["total_canaries"]}/6`) | PASS |
+| 7-Vector Clinical Safety & Anti-Hacking Canary Suite | `7/7` exploits caught | Caught=`{rl_canaries["all_caught"]}` (`{rl_canaries["total_canaries"]}/7`) | PASS |
 | Async Staleness Queue + CISPO Observation-Masked Loss | Stale dropped, `100%` active grad flow | Stale dropped=`{aq_batch.dropped_stale}`, Kept=`{len(aq_batch.groups)}`, CISPO nonzero-grad=`{cispo_m.nonzero_grad_ratio * 100:.0f}%` (`{cispo_m.masked_observation_tokens}` DOM toks masked) | PASS |
 | 8-Check RLVR A/B Promote Gate (w/ Anti-Cry-Wolf & PROVE) | Parity `>=93%`, Spec `>=98%`, Cost cut `>=70%` | Promoted=`{gate.promoted}` (Parity=`{gate.parity_vs_teacher * 100:.1f}%`, Cost cut=`{gate.cost_reduction_pct}%`, TTFT=`{gate.ttft_speedup_x}x`) | PASS |
 """

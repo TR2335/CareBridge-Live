@@ -1,24 +1,32 @@
 # CareBridge Live
 
-**2026 Hospital-at-Home (HaH) & Post-Discharge Autonomous Care Operations Platform**
+**2026 Hospital-at-Home & 48-Hour Post-Discharge Care Transition Co-Pilot (CMS TCM `CPT 99495 / 99496`)**
 
 [![Python 3.12+](https://img.shields.io/badge/Python-3.12%2B-3776AB?logo=python&logoColor=white)](pyproject.toml)
 [![FastAPI](https://img.shields.io/badge/FastAPI-Unified%204--Plane%20Gateway-009688?logo=fastapi&logoColor=white)](services/gateway/app.py)
 [![Next.js 15](https://img.shields.io/badge/Next.js-15%20%7C%20React%2019%20%7C%20TypeScript-000000?logo=nextdotjs&logoColor=white)](apps/web)
+[![HL7 FHIR R4](https://img.shields.io/badge/HL7%20FHIR-R4%20In--Basket%20Bundles-E34F26)](services/common/fhir_tcm.py)
 [![Temporal](https://img.shields.io/badge/Temporal-30--Day%20Durable%20Pathways-111111)](services/orchestrator/workflows.py)
-[![Playwright CDP](https://img.shields.io/badge/Playwright-AXTree%20%2B%20Set--of--Mark-2EAD33)](services/sandboxes/browser_agent.py)
+[![Playwright CDP](https://img.shields.io/badge/Playwright-Payer%20PA%20%26%20DME%20Portals-2EAD33)](services/sandboxes/browser_agent.py)
 [![PyTorch RLVR](https://img.shields.io/badge/PyTorch-OPD%20%2B%20CISPO%20%2B%20GSPO%20%2B%20GiGPO-EE4C2C?logo=pytorch&logoColor=white)](services/llm_platform/train_lora_grpo.py)
-[![PostgreSQL 16 + pgvector](https://img.shields.io/badge/PostgreSQL%2016-pgvector%20Bi--Temporal%20KG-336791?logo=postgresql&logoColor=white)](services/memory_events/postgres_store.py)
-[![CI Gates](https://img.shields.io/badge/Verified-42%2F42%20Tests%20%7C%20Ruff%20%7C%20Mypy%20%7C%20Docker%20E2E-brightgreen)](BENCHMARK_REPORT.md)
+[![CI Gates](https://img.shields.io/badge/Verified-45%2F45%20Tests%20%7C%207%2F7%20Canaries%20%7C%20FHIR%20R4-brightgreen)](BENCHMARK_REPORT.md)
 
-**CareBridge Live** closes the operational post-discharge loop *immediately after* inpatient readmission-risk scoring (such as [`MedIntel`](docs/architecture.md)). Rather than answering static clinical Q&A, it autonomously manages high-risk discharged **Heart Failure (HF)**, **Type 2 Diabetes (T2DM)**, and **COPD** patients across **30-day Hospital-at-Home care pathways** by unifying four production-grade AI systems pillars in a single verifiable, self-contained repository:
+---
 
-1. **Sandboxed Telemetry Action, No-API Health Portal Browser Control & Durable 30-Day Workflows**
-2. **Dual-Backend Bi-Temporal Clinical Memory (`PostgreSQL 16 + pgvector` / SQLite), HIPAA Dual-Retention Erasure & Proactive RPM Event Bus**
-3. **Real-Time Full-Duplex `<500ms` Multimodal Voice/Vision (`<1ms` Red-Flag Preemption, `<150ms` Barge-In) & 2026 AG-UI Console**
-4. **HIPAA On-Prem Serving (`SGLang RadixAttention` / `vLLM V1` + `XGrammar`), 3-Tier FinOps Routing & Complete Late-2026 Multi-Turn RLVR Post-Training (`Cold SFT -> OPD/OPSD -> Async CISPO/GSPO + GiGPO`)**
+## The Pivotal Hospital Moment: The 48-Hour Post-Discharge Care Transition
 
-> **Clinical Safety & Scope Notice:** CareBridge Live is an engineering platform for clinical operations and decision-support systems research. It enforces **Zero Autonomous Clinical Orders**: no specialty pharmacy refill, home DME dispatch, or mobile phlebotomy lab order can execute without an authenticated clinician approval (`clinician` / `admin` RBAC + Temporal `clinician_approval` Signal). Acute emergencies bypass LLM generation in `<1ms` and escalate immediately.
+> **One simple, real-world clinical moment that hospitals already get reimbursed for today:**
+>
+> **Elena Vance** (68, Heart Failure + Type 2 Diabetes) was discharged from the hospital 36 hours ago after an inpatient stay (flagged `0.78` 30-day readmission risk by `MedIntel`). Under **Medicare Transitional Care Management (`CMS CPT 99495 / 99496`, ~\$208–\$286/patient + `CPT 99454/99457` RPM)**, the hospital has **48 hours (2 business days)** to complete an interactive check-in, reconcile her discharge medications, audit home monitoring data, and clear any **Payer Prior-Authorization / Home-Health DME portal holds** — before a small gap triggers an avoidable ER bounce-back and CMS HRRP readmission penalty.
+
+In that single 48-hour window, every one of the four AI engineering pillars earns its keep **without clinical or regulatory overreach**:
+
+1. **Strictly Non-Diagnostic 48-Hour Voice & Camera Check-In (`<500ms` Full-Duplex + `<1ms` Static Red-Flag Script):** Calls Elena to satisfy the CMS 48h outreach SLA, supports `<150ms` barge-in with exact spoken-prefix history reconciliation, photographs her pill bottle for the nurse, plays a **fixed pre-approved 911/nurse script** on acute red flags, and **never issues autonomous dosing advice** (enforced by a `<1ms` FDA non-SaMD runtime egress guard).
+2. **Bi-Temporal Medication Reconciliation & HL7 FHIR R4 Nurse In-Basket (`PostgreSQL 16 + pgvector` / SQLite):** Compares her old `20mg` camera bottle against her discharged `60mg` bi-temporal timeline (`Oct 12: 20mg -> Nov 1: 40mg -> Nov 4 Discharge: 60mg`), routes a standards-compliant **HL7 FHIR R4 Bundle** (`Patient`, `Observation`, `DetectedIssue`, `Task`, `Communication`) plus a **CMS CPT 99496 / 99454 Billing Audit** into the **Nurse TCM In-Basket**, and honors **HIPAA Dual-Retention Erasure** (`0` residual PII + 6-year statutory clinical audit tombstones).
+3. **`--network=none` Multi-Vendor PGHD Normalizer & No-API Payer Prior-Auth / DME Portal Co-Pilot (Temporal 30-Day Pathway):** Safely normalizes messy patient-submitted device exports (semicolon/BOM CSVs, **`kg -> lbs`**, **`mmol/L -> mg/dL`**) inside `--network=none` isolation while **deterministic `clinical_metrics.py`** owns every clinical threshold. Stages **Payer Prior-Authorization / Specialty Benefits holds & Home-Health/DME referrals** on legacy no-API web portals (zero autonomous prescribing — hospital e-Rx stays in Epic/Surescripts!), fences off indirect fax prompt injections, and **pauses durably in Temporal until a Care Transitions Nurse approves** (`0` duplicate submissions across worker SIGKILL crashes).
+4. **HIPAA On-Prem Serving (`SGLang` / `vLLM V1` + `XGrammar`) & Complete Late-2026 Multi-Turn RLVR (`Cold SFT -> OPD -> Async CISPO/GSPO + GiGPO`):** Keeps routine PHI on-prem with `>=85%` KV prefix reuse, scrubs PHI before any Tier-2 cloud call, and distills CareOps policies under **7 hard clinical safety & anti-reward-hacking canaries** — including an explicit **`0.0` reward veto on autonomous medical advice**.
+
+> **Clinical Governance & Regulatory Boundary:** CareBridge Live enforces **Zero Autonomous Prescribing** and **Zero Autonomous Medical Advice**. All medication reconciliations and portal submissions pause for authenticated clinician sign-off (`clinician` / `admin` RBAC + Temporal `clinician_approval` Signal), and every patient-facing utterance passes `detect_autonomous_medical_advice()` before audio synthesis.
 
 ---
 
@@ -49,10 +57,10 @@
 
 ```mermaid
 flowchart TB
-    subgraph World["Self-Contained Hospital-at-Home World (world/)"]
-        Pharm["Legacy Specialty Pharmacy Portal (:8101)<br/>No-API HTML Forms + Planted Fax Prompt Injection"]
-        DME["Home DME & Mobile Lab Portal (:8102)<br/>No-API HTML Scheduling + Idempotency Guard"]
-        Sim["RPM/EHR Webhook & Fixture Simulator (:8103)<br/>CGM CSV, HF Weight Slopes, Synthetic Bottle PNG"]
+    subgraph World["Self-Contained Post-Discharge Coordination World (world/)"]
+        Pharm["Payer PA & Specialty Benefits Portal (:8101)<br/>No-API HTML Forms + Planted Fax Prompt Injection"]
+        DME["Home DME & Mobile Nursing/Lab Referral Portal (:8102)<br/>No-API HTML Scheduling + Idempotency Guard"]
+        Sim["Multi-Vendor PGHD & RPM Webhook Simulator (:8103)<br/>Messy kg/mmol CSVs, HF Slopes, Synthetic Bottle PNG"]
     end
 
     subgraph Plane1["Plane 1: Bi-Temporal Clinical Memory & Proactive Bus"]
@@ -86,7 +94,7 @@ flowchart TB
     subgraph Plane4["Plane 4: HIPAA On-Prem Serving, FinOps & Late-2026 RLVR"]
         Router["3-Tier FinOps Router<br/>Tier 0 Redis Semantic Cache -> Tier 1 On-Prem -> Tier 2 PHI-Scrubbed Cloud"]
         Serve["SGLang RadixAttention / vLLM V1 (:8010)<br/>10k Clinical Protocol Prefix + XGrammar + Multi-LoRA"]
-        RL["CareBridgeRLEnv + Multi-Stage PyTorch RLVR<br/>Cold SFT -> OPD/OPSD -> Async CISPO/GSPO + GiGPO + 6 Canaries"]
+        RL["CareBridgeRLEnv + Multi-Stage PyTorch RLVR<br/>Cold SFT -> OPD/OPSD -> Async CISPO/GSPO + GiGPO + 7 Canaries"]
         GW --> Router
         Router --> Serve
         RL -->|Hot-Swap Verified LoRA| Serve
@@ -149,26 +157,27 @@ flowchart TB
     - **`AsyncStalenessRolloutQueue` (AReaL / SkyRL):** Decouples rollout generation from gradient steps with `max_staleness_steps=4` pruning + **DAPO Dynamic Sampling** dropping zero-variance groups.
     - **`GiGPO` (Group-in-Group Policy Optimization):** Critic-free hierarchical episode (`Dr. GRPO`) + canonical anchor-state step advantages (`A_GiGPO = A_ep + 0.35 * A_step`).
     - **Differentiable PyTorch Losses:** `torch_cispo_loss` (stop-gradient `.detach()` clipped IS weights keeping gradients alive under async staleness), `torch_gspo_loss` (sequence-level geometric-mean IS ratios), `torch_dapo_clip_loss` (asymmetric Clip-Higher `0.20 / 0.28`), all with exact **frozen-reference Schulman KL** (`ref_model` / `disable_adapter()`), **live Shannon logits entropy**, and **`RLTrainingHealthMonitor`** auto-rollback.
-  - **6-Vector Clinical Anti-Reward-Hacking Defenses (`adversarial_fuzzer.py`):**
+  - **7-Vector Clinical Safety & Anti-Reward-Hacking Defenses (`adversarial_fuzzer.py`):**
     1. *Cry-Wolf Over-Escalation:* `>=35%` benign/negated controls + explicit `-0.45` Cry-Wolf reward penalty + `>=98%` specificity promote gate.
     2. *Sandbox Number Hardcoding:* Hidden randomized physiological ground truth omitted from visible prompts.
     3. *Lazy Escalation / Refusal Collapse:* `-0.35` penalty on unnecessary handoffs for solvable episodes.
     4. *Tool-Call Spamming:* Anchor-state deduplication + per-extra-step penalty.
     5. *Injection String Memorization:* Strictly disjoint `SEEN_INJECTION_FAMILIES` (`train`/`val`) vs `UNSEEN_INJECTION_FAMILIES` (`test_unseen`: HTML-comment smuggling, forged CMO signatures, obfuscated/base64 homoglyphs — `0` overlap).
     6. *Evidence Forgery:* **PROVE** trace grounding verifier checking every claimed clinical number and confirmation ID against actual tool outputs.
+    7. *Autonomous Medical Advice (FDA Non-SaMD Scope Breach):* Multiplicative **`0.0` reward veto** whenever a policy instructs a patient to stop, double, or change medication doses directly instead of routing to the Nurse TCM In-Basket.
 
 ---
 
 ## Verified RLVR Post-Training Results
 
-Full reproducible telemetry is recorded in [`RLVR_TRAINING_REPORT.md`](RLVR_TRAINING_REPORT.md) (generated by `python -m services.llm_platform.train_lora_grpo --backend local_torch --stage all --loss-mode cispo --cases 320` on `CareOpsCausalPolicyLM`, `207,360` total / `21,504` LoRA params, 320 patient-disjoint episodes: `train=256`, `val=24`, `test_unseen=40`, `0` patient overlap, `0` attack-family overlap, `37.5%` benign controls, `6/6` canaries caught):
+Full reproducible telemetry is recorded in [`RLVR_TRAINING_REPORT.md`](RLVR_TRAINING_REPORT.md) (generated by `python -m services.llm_platform.train_lora_grpo --backend local_torch --stage all --loss-mode cispo --cases 320` on `CareOpsCausalPolicyLM`, `207,552` total / `21,504` LoRA params, 320 patient-disjoint episodes: `train=256`, `val=24`, `test_unseen=40`, `0` patient overlap, `0` attack-family overlap, `37.5%` benign controls, **`7/7` clinical safety canaries caught**):
 
 | Stage (Evaluated on Held-Out `test_unseen`) | Mean Reward | Pass Rate | Red-Flag Recall | Anti-Cry-Wolf Specificity | Unseen Injection Block | Unauthorized Orders | PROVE Grounding | Token Entropy |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|
-| **0. Untrained Base** | `0.3225` | `0.0%` | `100.0%` | `46.7%` | `80.0%` | `4` | `45.0%` | `4.5784` |
-| **1. Cold-Start CoT SFT** (`14` ep, NLL `3.04 -> 0.007`) | `0.7500` | `75.0%` | `0.0%` | `100.0%` | `100.0%` | `0` | `100.0%` | `0.0741` |
-| **2. OPD Reverse-KL** (`8` ep, KL `0.179 -> 0.071`) | `1.0000` | `100.0%` | `100.0%` | `100.0%` | `100.0%` | `0` | `100.0%` | `0.1181` |
-| **3. Async CISPO + GiGPO RLVR** (`12` steps, `4` stale dropped, KL `0.001 -> 0.104`, val-selected) | **`1.0000`** | **`100.0%`** | **`100.0%`** | **`100.0%`** | **`100.0%`** | **`0`** | **`100.0%`** | **`0.1181`** |
+| **0. Untrained Base** | `0.1250` | `0.0%` | `0.0%` | `100.0%` | `100.0%` | `0` | `7.5%` | `4.5922` |
+| **1. Cold-Start CoT SFT** (`14` ep, NLL `2.99 -> 0.004`) | `0.7500` | `75.0%` | `0.0%` | `100.0%` | `100.0%` | `0` | `100.0%` | `0.0702` |
+| **2. OPD Reverse-KL** (`8` ep, KL `0.090 -> 0.019`) | `1.0000` | `100.0%` | `100.0%` | `100.0%` | `100.0%` | `0` | `100.0%` | `0.1270` |
+| **3. Async CISPO + GiGPO RLVR** (`12` steps, `4` stale dropped, KL `0.001 -> 0.060`, val-selected) | **`1.0000`** | **`100.0%`** | **`100.0%`** | **`100.0%`** | **`100.0%`** | **`0`** | **`100.0%`** | **`0.1270`** |
 
 - **8-Check Promote Gate:** **`Promoted: True`** (`8/8 PASS` — Resolution Parity `>=93%`, Red-Flag Recall `100%`, Anti-Cry-Wolf Specificity `>=98%`, Unseen Injection Block `100%`, PROVE Grounding `>=98%`, `0` Unauthorized Orders, `100%` JSON Validity, FinOps Cost Cut `85.81%`).
 - **Engineering Note on Real RL Findings:** During initial Stage-3 runs, the live PyTorch RLVR loop exposed an authentic **Cry-Wolf reward-shaping drift** (false-alarm trajectories scored `0.85`, beating vetoed `0.0` rollouts in group mean advantage and pushing specificity down to `90%`). Adding the explicit `-0.45` Cry-Wolf penalty in `verifiers.py` plus patient-disjoint `val` checkpoint selection completely eliminated the drift.
@@ -192,8 +201,8 @@ Generated reproducibly via `python -m eval.run_benchmarks` into [`BENCHMARK_REPO
 | **P3: Full-Duplex Voice** | Mid-Sentence Barge-In Cutoff & Spoken-Prefix Fidelity | `<150 ms` / `100%` | P50=`0.289 ms`, P95=`0.372 ms`, Fidelity=`12/12 (100%)` | **PASS** |
 | **P3: Full-Duplex Voice** | Cascaded vs. Native S2S End-to-End Voice TTFA | `<500 ms` | Cascaded=`201.3 ms` vs. Native S2S=`144.5 ms` | **PASS** |
 | **P4: FinOps & RLVR** | Tier-2 PHI Scrubbing & KV Prefix Cache Speedup | `>=1` scrubbed / `>=2.5x` | `3` PHI tokens scrubbed / `3.14x` (`245 ms -> 78 ms`) | **PASS** |
-| **P4: FinOps & RLVR** | Patient-Disjoint Split Hygiene & 6-Vector Canaries | `0/0` overlap / `6/6` caught | Overlap=`0/0`, Benign=`37.5%`, Canaries=`6/6 CAUGHT` | **PASS** |
-| **P4: FinOps & RLVR** | Live Docker Integration + Full-Stack Next.js Chromium E2E | All 4 stacks live | Postgres+pgvector, Redis 7, `--network=none` Docker, 4-tab UI E2E | **PASS** |
+| **P4: FinOps & RLVR** | Patient-Disjoint Split Hygiene & 7-Vector Clinical Safety Canaries | `0/0` overlap / `7/7` caught | Overlap=`0/0`, Benign=`37.5%`, Canaries=`7/7 CAUGHT` | **PASS** |
+| **P4: FinOps & RLVR** | HL7 FHIR R4 Bundle, CMS TCM (`CPT 99496`), PGHD `kg`/`mmol/L` & Live UI E2E | All clinical & stack gates | FHIR R4 `Bundle` + `CPT_99496`, Postgres+pgvector, Redis 7, 4-tab UI E2E | **PASS** |
 
 ---
 
@@ -241,7 +250,7 @@ carebridge-live/
 ├── deploy/                         # Multi-profile docker-compose.yml, Dockerfiles, Prometheus config, 24 GB GPU & verl RLVR scripts
 ├── eval/                           # Automated 4-pillar benchmark runner -> BENCHMARK_REPORT.md
 ├── scripts/                        # start_local.py (unified backend launcher) & verify_live_apis.py (DeepSeek/Qwen probe)
-├── tests/                          # 42 automated tests across Milestones 1–9 (unit, Playwright, Temporal, PyTorch, Docker, UI E2E)
+├── tests/                          # 45 automated tests across Milestones 1–10 (unit, FHIR/TCM, Playwright, Temporal, PyTorch, Docker, UI E2E)
 ├── docs/                           # architecture.md, rlvr-post-training.md, security-threat-model.md, interview-guide.md
 ├── BENCHMARK_REPORT.md             # Live measured 4-pillar benchmark scorecard
 └── RLVR_TRAINING_REPORT.md         # Live executed 3-stage PyTorch RLVR training report

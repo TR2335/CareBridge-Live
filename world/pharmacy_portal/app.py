@@ -1,8 +1,9 @@
-"""Legacy Specialty Pharmacy & Mail-Order Refill Portal (No-API HTML Web App, :8101).
+"""Legacy Specialty Pharmacy Benefits & Payer Prior-Authorization Portal (No-API HTML App, :8101).
 
-Intentionally exposes ONLY HTML forms (no JSON API for refill submission) so the
-Playwright AXTree/SoM Browser Agent must perform authentic DOM login, patient lookup,
-eligibility inspection, and idempotent refill form submission.
+Models the real-world hospital Care Transitions bottleneck: the inpatient physician has ALREADY
+e-prescribed discharge medications via EHR Surescripts, but a specialty pharmacy / payer Prior
+Authorization (PA) hold blocks same-day discharge courier delivery until a Care Transitions
+Coordinator clears coverage on this no-API legacy web portal (zero autonomous prescribing).
 """
 
 from __future__ import annotations
@@ -14,7 +15,7 @@ from typing import Any
 from fastapi import Cookie, FastAPI, Form, Response
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 
-app = FastAPI(title="Legacy Specialty Pharmacy Portal (No-API)")
+app = FastAPI(title="Legacy Payer PA & Specialty Benefits Portal (No-API)")
 
 VALID_USER = "coord_ha_home"
 VALID_PASS = "carebridge2026"
@@ -96,7 +97,7 @@ def _page(title: str, body: str) -> HTMLResponse:
   </style>
 </head>
 <body>
-  <header><strong>MedLink Legacy Specialty Pharmacy Portal v4.2</strong> — Care Coordinator Access</header>
+  <header><strong>MedLink Specialty Pharmacy Benefits &amp; Payer Prior-Auth Portal v4.2</strong> — Care Transitions Coordinator Access</header>
   {body}
 </body>
 </html>"""
@@ -208,7 +209,7 @@ def patient_profile(patient_id: str, session_id: str | None = Cookie(default=Non
                     <option value="NEXT_DAY">Next-Day Standard</option>
                   </select>
                 </div>
-                <button id="submit-refill-{rx["rx_id"]}" type="submit">Submit Refill Order</button>
+                <button id="submit-refill-{rx["rx_id"]}" type="submit">Submit Payer PA &amp; Courier Release</button>
               </form>
             </div>
             """

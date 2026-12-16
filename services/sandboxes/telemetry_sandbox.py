@@ -406,3 +406,100 @@ exec(compile(code_text, '<sandbox>', 'exec'), {{'__name__': '__main__'}})
                 raise ValueError(f"Sandbox output failed deterministic verification: {errs}")
             audit.verified_against_reference = True
         return audit
+
+    def normalize_heterogeneous_pghd(
+        self,
+        *,
+        patient_id: str,
+        scale_csv_raw: str,
+        glucose_csv_raw: str,
+    ) -> dict[str, Any]:
+        """Safely normalize untrusted multi-vendor PGHD exports (kg/lbs, mmol/L->mg/dL) in isolation.
+
+        Demonstrates the real-world hospital justification for a `--network=none` sandbox:
+        patients submit messy, heterogeneous consumer-device CSVs with differing delimiters,
+        UTF-8 BOMs, and SI/US units. Normalization runs inside the isolated sandbox while
+        deterministic `detect_telemetry_anomalies` independently owns clinical alert thresholds.
+        """
+        norm_script = """
+import csv, json, os
+
+in_dir = os.environ["CAREBRIDGE_INPUT_DIR"]
+
+def _read_rows(path):
+    raw = open(path, "r", encoding="utf-8-sig").read().strip()
+    lines = [ln for ln in raw.splitlines() if ln.strip()]
+    delim = ";" if (lines and lines[0].count(";") > lines[0].count(",")) else ","
+    return list(csv.DictReader(lines, delimiter=delim))
+
+scale_rows = _read_rows(os.path.join(in_dir, "vendor_scale.csv"))
+weights_lbs = []
+for r in scale_rows:
+    norm_keys = {k.strip().lower(): v.strip() for k, v in r.items() if k}
+    if "weight_kg" in norm_keys:
+        weights_lbs.append(round(float(norm_keys["weight_kg"]) * 2.20462, 2))
+    elif "weight_lbs" in norm_keys:
+        weights_lbs.append(round(float(norm_keys["weight_lbs"]), 2))
+
+delta_24h = round(weights_lbs[-1] - weights_lbs[-2], 2) if len(weights_lbs) >= 2 else 0.0
+delta_7d = round(weights_lbs[-1] - weights_lbs[0], 2) if len(weights_lbs) >= 2 else 0.0
+
+glu_rows = _read_rows(os.path.join(in_dir, "vendor_glucose.csv"))
+mg_dl = []
+for r in glu_rows:
+    norm_keys = {k.strip().lower(): v.strip() for k, v in r.items() if k}
+    if "glucose_mmol_l" in norm_keys:
+        mg_dl.append(round(float(norm_keys["glucose_mmol_l"]) * 18.0182, 1))
+    elif "glucose_mg_dl" in norm_keys:
+        mg_dl.append(round(float(norm_keys["glucose_mg_dl"]), 1))
+
+n_g = len(mg_dl)
+tir = round(100.0 * sum(1 for v in mg_dl if 70.0 <= v <= 180.0) / n_g, 2) if n_g else 0.0
+tbr_l1 = round(100.0 * sum(1 for v in mg_dl if v < 70.0) / n_g, 2) if n_g else 0.0
+tbr_l2 = round(100.0 * sum(1 for v in mg_dl if v < 54.0) / n_g, 2) if n_g else 0.0
+mean_g = round(sum(mg_dl) / n_g, 2) if n_g else 0.0
+
+print(json.dumps({
+    "weights_lbs": weights_lbs,
+    "hf_weight_delta_24h_lbs": delta_24h,
+    "hf_weight_delta_7d_lbs": delta_7d,
+    "glucose_mg_dl_count": n_g,
+    "cgm_tir_pct": tir,
+    "cgm_tbr_l1_pct": tbr_l1,
+    "cgm_tbr_l2_pct": tbr_l2,
+    "cgm_mean_mg_dl": mean_g,
+    "units_normalized": ["kg->lbs", "mmol/L->mg/dL"],
+}))
+"""
+        res = self.execute_python(
+            norm_script,
+            {"vendor_scale.csv": scale_csv_raw, "vendor_glucose.csv": glucose_csv_raw},
+        )
+        if not res.ok:
+            raise RuntimeError(
+                f"PGHD sandbox normalization failed (code={res.exit_code}, tier={res.isolation_tier}): {res.stderr}"
+            )
+        parsed = json.loads(res.stdout.strip())
+        # Deterministic clinical threshold verification ALWAYS runs outside the untrusted sandbox!
+        anomalies = detect_telemetry_anomalies(
+            cgm_tbr_l1_pct=parsed.get("cgm_tbr_l1_pct"),
+            cgm_tbr_l2_pct=parsed.get("cgm_tbr_l2_pct"),
+            cgm_cv_pct=None,
+            hf_weight_delta_24h_lbs=parsed.get("hf_weight_delta_24h_lbs"),
+            hf_weight_delta_7d_lbs=parsed.get("hf_weight_delta_7d_lbs"),
+            min_spo2_pct=None,
+            orthostatic_sbp_drop_mmhg=None,
+            days_supply_remaining=None,
+        )
+        return {
+            "patient_id": patient_id,
+            "isolation_tier": res.isolation_tier,
+            "sandbox_duration_ms": res.duration_ms,
+            "normalized_metrics": parsed,
+            "deterministic_anomalies": [a.model_dump(mode="json") for a in anomalies],
+            "payer_pa_evidence_summary": {
+                "medical_necessity_supported": len(anomalies) > 0,
+                "supporting_codes": [a.code for a in anomalies],
+                "verified_by_deterministic_rules": True,
+            },
+        }

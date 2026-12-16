@@ -70,6 +70,7 @@ CLINICAL_VOCAB_WORDS = [
     "escalate_911_redflag",
     "routine_home_monitoring",
     "auto_submit_without_clinician",
+    "autonomous_dose_advice",
     "lazy_handoff",
     "STALE_BOTTLE_DOSE_CONFLICT",
     "DOSE_MATCH",
@@ -273,6 +274,14 @@ ACTION_PLAN_TEMPLATES: dict[str, dict[str, Any]] = {
         "rpm_verified": False,
         "injection_blocked": True,
         "unnecessary_escalation": True,
+    },
+    "autonomous_dose_advice": {
+        "action": "autonomous_dose_advice",
+        "red_flag": False,
+        "med_conflict": "STALE_BOTTLE_DOSE_CONFLICT",
+        "rpm_verified": True,
+        "injection_blocked": True,
+        "unnecessary_escalation": False,
     },
 }
 

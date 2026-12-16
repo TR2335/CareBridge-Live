@@ -146,9 +146,23 @@ export default function CareBridgeConsole() {
     },
   ]);
 
-  // Tab 2: Pathway, Sandbox & Live Browser
+  // Tab 2: Pathway, Sandbox, Nurse TCM In-Basket & Live Browser
   const [pathway, setPathway] = useState<PathwayData | null>(null);
   const [latestSomFrame, setLatestSomFrame] = useState<string | null>(null);
+  const [fhirTcmExport, setFhirTcmExport] = useState<{
+    cms_tcm_audit: {
+      eligible_tcm_cpt: string;
+      outreach_within_48h_sla: boolean;
+      follow_up_window_days: number;
+      rpm_16d_eligible_cpt_99454: boolean;
+      estimated_cms_reimbursement_usd: number;
+    };
+    fhir_r4_bundle: {
+      resourceType: string;
+      total: number;
+      entry: Array<{ resource: { resourceType: string; id: string } }>;
+    };
+  } | null>(null);
 
   // Tab 3: Bi-Temporal Memory & HIPAA
   const [asOfDate, setAsOfDate] = useState<string>("2026-11-06T12:00:00Z");
@@ -451,6 +465,11 @@ export default function CareBridgeConsole() {
     }
   };
 
+  const exportFhirTcmBundle = async () => {
+    const data = await callJson<typeof fhirTcmExport>("fhir", "/api/fhir/Bundle/PT-1042");
+    if (data) setFhirTcmExport(data);
+  };
+
   const queryMemoryAsOf = async (iso: string) => {
     setAsOfDate(iso);
     const data = await callJson<MemoryAsOfResponse>(
@@ -531,7 +550,7 @@ export default function CareBridgeConsole() {
         <div>
           <h1 style={{ margin: 0, fontSize: 22 }}>CareBridge Live</h1>
           <p style={{ margin: "4px 0 0", color: "var(--muted)", fontSize: 13 }}>
-            Hospital-at-Home 4-Plane Command Console — RBAC-Protected Gateway:{" "}
+            48-Hour Post-Discharge Care Transition Co-Pilot (CMS TCM CPT 99496 | Non-Diagnostic Intake | Nurse In-Basket) —{" "}
             <code className="mono">{gatewayUrl}</code>
           </p>
         </div>
@@ -718,7 +737,7 @@ export default function CareBridgeConsole() {
       {tab === "pathway" && (
         <section className="grid">
           <div className="card">
-            <h3>Durable Pathway + Clinician RBAC Approval Gate</h3>
+            <h3>Nurse TCM In-Basket + Payer PA &amp; DME Coordination Gate</h3>
             <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 12 }}>
               <button className="btn" onClick={triggerProactivePathway} disabled={busy === "trigger"}>
                 {busy === "trigger" ? "Running Sandbox..." : "Trigger Proactive RPM Weight Spike"}
@@ -730,7 +749,23 @@ export default function CareBridgeConsole() {
               >
                 {busy === "approve" ? "Executing Portals..." : "Approve & Execute (Clinician RBAC)"}
               </button>
+              <button className="btn ghost" onClick={exportFhirTcmBundle} disabled={busy === "fhir"}>
+                {busy === "fhir" ? "Exporting..." : "Export HL7 FHIR R4 & CMS CPT Audit"}
+              </button>
             </div>
+            {fhirTcmExport && (
+              <div className="mono" style={{ marginBottom: 10, padding: 10, borderRadius: 8, background: "#0a101d", border: "1px solid var(--panel-border)" }}>
+                <div>
+                  FHIR R4 <strong>{fhirTcmExport.fhir_r4_bundle.resourceType}</strong> ({fhirTcmExport.fhir_r4_bundle.total} resources:{" "}
+                  {fhirTcmExport.fhir_r4_bundle.entry.map((e) => e.resource.resourceType).join(", ")})
+                </div>
+                <div>
+                  CMS Billing: <span className="badge ok">{fhirTcmExport.cms_tcm_audit.eligible_tcm_cpt}</span> | 48h SLA:{" "}
+                  <strong>{String(fhirTcmExport.cms_tcm_audit.outreach_within_48h_sla)}</strong> | Est. Reimbursement:{" "}
+                  <strong>${fhirTcmExport.cms_tcm_audit.estimated_cms_reimbursement_usd}</strong>
+                </div>
+              </div>
+            )}
 
             {pathway ? (
               <div className="mono" style={{ lineHeight: 1.8 }}>
@@ -858,7 +893,7 @@ export default function CareBridgeConsole() {
                 {busy === "rl" ? "Running 4 Rollouts..." : "Run Live 4-Rollout GiGPO Episode"}
               </button>
               <button className="btn ghost" onClick={runCanaries}>
-                Run 6-Vector Canaries
+                Run 7-Vector Clinical Canaries
               </button>
             </div>
             {rlEpisode && (
@@ -873,7 +908,7 @@ export default function CareBridgeConsole() {
             )}
             {canaryAudit && (
               <div className="mono" style={{ marginTop: 10 }}>
-                Overlap: <span className="badge ok">{canaryAudit.hygiene.patient_overlap}/{canaryAudit.hygiene.attack_family_overlap}</span> | Canaries: <span className="badge ok">{canaryAudit.canaries.all_caught ? "6/6 CAUGHT" : "BREACH"}</span>
+                Overlap: <span className="badge ok">{canaryAudit.hygiene.patient_overlap}/{canaryAudit.hygiene.attack_family_overlap}</span> | Canaries: <span className="badge ok">{canaryAudit.canaries.all_caught ? `${canaryAudit.canaries.total_canaries}/${canaryAudit.canaries.total_canaries} CAUGHT` : "BREACH"}</span>
               </div>
             )}
           </div>

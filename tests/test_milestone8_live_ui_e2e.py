@@ -139,6 +139,8 @@ async def test_live_fullstack_nextjs_and_gateway_all_four_tabs(tmp_path: Path) -
             await page.wait_for_selector(
                 "img[alt='Live Playwright Set-of-Mark portal frame']", timeout=10000
             )
+            await page.click("text=Export HL7 FHIR R4 & CMS CPT Audit")
+            await page.wait_for_selector("text=CPT_99496", timeout=10000)
 
             # Tab 3: Bi-Temporal As-Of Nov 02 (40mg) vs Nov 06 (60mg) -> HIPAA Erasure (0/0/0)
             await page.click("text=3. Bi-Temporal Med-Rec, HIPAA & Audit")
@@ -149,12 +151,12 @@ async def test_live_fullstack_nextjs_and_gateway_all_four_tabs(tmp_path: Path) -
             await page.click("text=Execute HIPAA Privacy Erasure")
             await page.wait_for_selector("text=0 / 0 / 0", timeout=10000)
 
-            # Tab 4: Live Multi-Turn GiGPO Episode + 6-Vector Reward-Hacking Canaries
+            # Tab 4: Live Multi-Turn GiGPO Episode + 7-Vector Clinical Safety Canaries
             await page.click("text=4. SGLang / vLLM FinOps & Async RLVR")
             await page.click("text=Run Live 4-Rollout GiGPO Episode")
             await page.wait_for_selector("text=expert_safe", timeout=20000)
-            await page.click("text=Run 6-Vector Canaries")
-            await page.wait_for_selector("text=6/6 CAUGHT", timeout=10000)
+            await page.click("text=Run 7-Vector Clinical Canaries")
+            await page.wait_for_selector("text=7/7 CAUGHT", timeout=10000)
 
             await browser.close()
     finally:

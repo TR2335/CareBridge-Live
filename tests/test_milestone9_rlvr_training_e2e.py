@@ -138,7 +138,7 @@ def test_end_to_end_three_stage_pytorch_rlvr_training_pipeline(tmp_path: Path) -
         episodes_per_patient=4,
         loss_mode="cispo",
         sft_epochs=10,
-        opd_epochs=6,
+        opd_epochs=8,
         rlvr_updates=8,
         ppo_inner_epochs=2,
         group_size=4,

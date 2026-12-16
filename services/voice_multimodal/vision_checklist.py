@@ -154,7 +154,11 @@ class HomeVisualChecklistEngine:
 
         self.completed_steps.add(target_step)
         if med_delta is not None and med_delta.requires_clinician_escalation:
-            prompt = f"Hold on—I noticed a medication mismatch on that bottle: {med_delta.clinical_risk_note}"
+            prompt = (
+                "Thank you — I captured a clear photo of that bottle label and added a high-priority "
+                "medication reconciliation review item to your transition nurse's workqueue. "
+                "Please wait for your nurse's call today before making any changes to how you take it."
+            )
         else:
             nxt = self.next_required_step()
             prompt = f"Got a clear capture for {target_step.value}. " + (
