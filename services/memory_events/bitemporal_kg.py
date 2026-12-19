@@ -14,8 +14,10 @@ Implements:
 from __future__ import annotations
 
 import hashlib
+import hmac
 import json
 import math
+import os
 import re
 import sqlite3
 import uuid
@@ -32,14 +34,48 @@ from services.common.schemas import MedicationBottleObservation, MedReconciliati
 
 _TOKEN_RE = re.compile(r"[a-z0-9_]+")
 
+# Lightweight clinical synonym bridge so offline lexical-hash vectors still retrieve key concepts
+_CLINICAL_SYNONYM_GROUPS: list[tuple[str, tuple[str, ...]]] = [
+    ("syn_dyspnea", ("dyspnea", "shortness", "breath", "breathless", "orthopnea")),
+    ("syn_edema", ("edema", "swelling", "swollen", "ankles", "fluid", "retention")),
+    ("syn_syncope", ("syncope", "faint", "fainted", "dizzy", "lightheaded")),
+    ("syn_diuretic", ("furosemide", "lasix", "diuretic", "bumetanide", "torsemide")),
+    ("syn_hypoglycemia", ("hypoglycemia", "hypoglycemic", "low_sugar", "glucose", "cgm")),
+    ("syn_pill_vision", ("bottle", "label", "font", "print", "pill", "tablet")),
+]
+
+
+def compute_hipaa_pseudonym(patient_id: str, secret: str | None = None) -> str:
+    """Compute a keyed HMAC-SHA256 HIPAA statutory pseudonym (prevents MRN dictionary reversal)."""
+    key = (secret or os.getenv("AUTH_HMAC_SECRET") or "dev-only-insecure-hmac-secret-key").encode(
+        "utf-8"
+    )
+    digest = hmac.new(key, f"hipaa-statutory:{patient_id}".encode(), hashlib.sha256).hexdigest()
+    return f"HIPAA-PSEUDO-{digest[:16].upper()}"
+
+
+def embedding_backend_name() -> str:
+    """Report honestly whether an external embedding API or local lexical-hash fallback is active."""
+    if os.getenv("EMBEDDING_BASE_URL") and os.getenv("EMBEDDING_API_KEY"):
+        return "openai_compat_embeddings"
+    return "lexical_hash_synonym_fallback"
+
 
 def embed_clinical_text(text: str, dim: int = 128) -> np.ndarray:
-    """Fast deterministic 128-dim L2-normalized clinical bag-of-ngrams embedding."""
+    """Deterministic 128-dim L2-normalized clinical bag-of-ngrams + synonym-bridged fallback vector.
+
+    Honestly tagged `lexical_hash_synonym_fallback` when no external dense embedding endpoint
+    (`EMBEDDING_BASE_URL` / `EMBEDDING_API_KEY`) is configured.
+    """
     vec = np.zeros(dim, dtype=np.float32)
     tokens = _TOKEN_RE.findall(text.lower())
     if not tokens:
         return vec
+    tok_set = set(tokens)
     features = list(tokens) + [f"{tokens[i]}_{tokens[i + 1]}" for i in range(len(tokens) - 1)]
+    for syn_tag, triggers in _CLINICAL_SYNONYM_GROUPS:
+        if any(t in tok_set for t in triggers):
+            features.append(syn_tag)
     for feat in features:
         h = hashlib.blake2b(feat.encode("utf-8"), digest_size=8).digest()
         idx = int.from_bytes(h[:4], "little") % dim
@@ -47,6 +83,20 @@ def embed_clinical_text(text: str, dim: int = 128) -> np.ndarray:
         vec[idx] += sign
     norm = float(np.linalg.norm(vec))
     return vec / norm if norm > 0 else vec
+
+
+def synthesize_procedural_playbook(category: str, episode_texts: list[str]) -> str:
+    """Synthesize a deduplicated, structured operational playbook from recurring patient episodes."""
+    unique_notes: list[str] = []
+    seen_norm: set[str] = set()
+    for raw in episode_texts:
+        cleaned = " ".join(raw.strip().split())
+        norm = cleaned.lower()
+        if cleaned and norm not in seen_norm:
+            seen_norm.add(norm)
+            unique_notes.append(cleaned[:140])
+    bullet_str = " | ".join(unique_notes[-3:])
+    return f"Playbook[{category}] ({len(episode_texts)} episodes): {bullet_str}"
 
 
 def _to_iso(dt: datetime | None) -> str | None:
@@ -552,9 +602,7 @@ class BiTemporalClinicalMemory:
             # 3. Consolidate recurring clinical/communication patterns (>=2 episodes) into Procedural Playbooks
             for (pid, cat), texts in grouped.items():
                 if len(texts) >= 2:
-                    summary = (
-                        f"Consolidated {cat} playbook ({len(texts)} episodes): {texts[-1][:180]}"
-                    )
+                    summary = synthesize_procedural_playbook(cat, texts)
                     conn.execute(
                         """
                         INSERT INTO procedural_playbooks (
@@ -594,10 +642,7 @@ class BiTemporalClinicalMemory:
         - Preserves pseudonymized immutable 6-year clinical audit tombstones for HIPAA_STATUTORY_LOCK facts.
         """
         now = datetime.now(UTC)
-        pseudonym = (
-            "HIPAA-PSEUDO-"
-            + hashlib.sha256(f"hipaa-statutory:{patient_id}".encode()).hexdigest()[:12].upper()
-        )
+        pseudonym = compute_hipaa_pseudonym(patient_id)
         retention_until = now + timedelta(days=365 * 6)
 
         with self._connect() as conn:
@@ -629,14 +674,14 @@ class BiTemporalClinicalMemory:
                     ),
                 )
 
-            # Tombstone locked KG rows (remove direct patient_id linkage from live active view)
+            # Tombstone locked KG rows AND replace direct patient_id with keyed pseudonym so 0 raw MRNs remain
             conn.execute(
                 """
                 UPDATE policy_med_kg_edges
-                SET tombstoned_at = ?, object_json = '{"redacted": true}'
+                SET patient_id = ?, tombstoned_at = ?, object_json = '{"redacted": true}'
                 WHERE patient_id = ? AND retention_class = 'HIPAA_STATUTORY_LOCK'
                 """,
-                (_to_iso(now), patient_id),
+                (pseudonym, _to_iso(now), patient_id),
             )
 
             # 2. Hard-delete PII_ERASABLE KG facts, episodic memories, and media blobs

@@ -76,6 +76,7 @@ class VLMClinicalVisionAdapter:
         image_bytes: bytes,
         *,
         hint_text: str = "",
+        allow_demo_fallback: bool = False,
     ) -> VisionExtractionResult:
         if self.api_key and self.base_url:
             b64 = base64.b64encode(image_bytes).decode("ascii")
@@ -117,13 +118,23 @@ class VLMClinicalVisionAdapter:
             except Exception:
                 pass
 
-        fallback = (
-            hint_text.strip() or "METRO PHARMACY FUROSEMIDE 20 MG TABLET DAILY RX DATE 2026-10-12"
-        )
+        if hint_text.strip():
+            return VisionExtractionResult(
+                extracted_text=hint_text.strip(),
+                provider="caller_ocr_hint",
+                confidence=0.92,
+            )
+        if allow_demo_fallback:
+            return VisionExtractionResult(
+                extracted_text="METRO PHARMACY FUROSEMIDE 20 MG TABLET DAILY RX DATE 2026-10-12",
+                provider="synthetic_demo_fixture",
+                confidence=0.92,
+            )
+        # Honest behavior on live webcam frames when no VLM API key is configured: NEVER fabricate a drug!
         return VisionExtractionResult(
-            extracted_text=fallback,
-            provider="local_deterministic_vlm_fallback",
-            confidence=0.92,
+            extracted_text="",
+            provider="vlm_unconfigured",
+            confidence=0.0,
         )
 
 
@@ -329,36 +340,54 @@ def build_router_backed_llm_stream(
             )
             or "no active orders recorded"
         )
+        playbooks = (
+            memory.get_procedural_playbooks(patient_id)
+            if hasattr(memory, "get_procedural_playbooks")
+            else []
+        )
+        playbook_hint = (
+            "; ".join(pb.get("summary_text", "") for pb in playbooks[:2]) if playbooks else ""
+        )
 
         prompt = (
             f"Active medications for {patient_id}: {med_summary}. "
-            f"Turn history count: {len(history)}. Patient says: {user_text}"
+            + (f"Communication playbooks: {playbook_hint}. " if playbook_hint else "")
+            + f"Turn history count: {len(history)}. Patient says: {user_text}"
         )
         decision = await router.route(
             task_type="voice_home_checkin",
             prompt=prompt,
             complexity="routine",
             allow_cache=False,
+            patient_scoped=True,
         )
 
         low = user_text.lower()
+        pacing_note = (
+            " We have noted your preference for clear large-print follow-up instructions."
+            if "large print" in playbook_hint.lower() or "afternoon" in playbook_hint.lower()
+            else ""
+        )
         if "bottle" in low or "furosemide" in low or "dose" in low:
             spoken = (
-                f"According to your active discharge record, your current medication regimen is {med_summary}. "
-                "Please hold the bottle label steady for verification and wait for nurse confirmation before changing any dose."
+                f"I see your active discharge record lists {med_summary}. "
+                "Please hold the bottle label steady so I can photograph it for your transition nurse's "
+                "workqueue, and wait for nurse confirmation before making any changes to how you take it."
+                + pacing_note
             )
         elif "weight" in low or "swollen" in low or "scale" in low:
             spoken = (
-                "I have logged your fluid weight update and staged a telemetry audit and nurse review. "
-                "Your care team will confirm before any lab or pharmacy refill is submitted."
+                "Thank you — I have logged your home scale reading for your transition nurse's workqueue. "
+                "Your care team will review and approve any payer prior-authorization or home-health DME coordination."
+                + pacing_note
             )
         else:
             try:
                 parsed = json.loads(decision.content)
                 spoken = (
-                    f"I have checked your active care plan ({med_summary}). "
+                    f"I have checked your 48-hour Transitional Care record ({med_summary}). "
                     f"Status: {parsed.get('decision', 'ready for visual check-in')}. "
-                    "Please show your medication bottle or home monitor when ready."
+                    "Please show your medication bottle or home monitor when ready." + pacing_note
                 )
             except Exception:
                 spoken = decision.content

@@ -41,7 +41,7 @@ class PathwayInput:
     vitals_json: str
     reference_telemetry: dict[str, Any] | None = None
     rx_id: str = "RX-88412"
-    lab_service_code: str = "BMP_POTASSIUM_STAT"
+    lab_service_code: str = "DME_CELLULAR_SCALE_CUFF"
     followup_hours: int = 48
     approval_timeout_hours: int = 72
 
@@ -50,7 +50,7 @@ class PathwayInput:
 class OrderExecutionRequest:
     pathway_id: str
     patient_id: str
-    order_type: str  # "rx_refill" | "home_bmp_lab"
+    order_type: str  # "payer_pa_release" | "dme_home_health_referral" (legacy aliases accepted)
     item_code: str
     clinician_approval_id: str
     idempotency_key: str
@@ -95,8 +95,8 @@ class PathwayActivities:
             self._attempt_counter.get(req.idempotency_key, 0) + 1
         )
 
-        # Step 2: Drive real no-API portal via Playwright
-        if req.order_type == "rx_refill":
+        # Step 2: Drive real no-API Payer PA / DME Referral portal via Playwright (zero prescribing)
+        if req.order_type in ("payer_pa_release", "rx_refill"):
             receipt = await self.browser_agent.submit_pharmacy_refill(
                 portal_url=self.pharmacy_portal_url,
                 username=self.pharmacy_user,
@@ -105,8 +105,11 @@ class PathwayActivities:
                 rx_id=req.item_code,
                 idempotency_key=req.idempotency_key,
                 clinician_approval_id=req.clinician_approval_id,
+                order_type="payer_pa_release"
+                if req.order_type == "payer_pa_release"
+                else "rx_refill",
             )
-        elif req.order_type == "home_bmp_lab":
+        elif req.order_type in ("dme_home_health_referral", "dme_replacement", "home_bmp_lab"):
             receipt = await self.browser_agent.schedule_home_lab_or_dme(
                 portal_url=self.dme_lab_portal_url,
                 username=self.dme_user,
@@ -202,23 +205,23 @@ class PostDischargePathwayWorkflow:
         self._telemetry_audit = audit_dict
         audit = RPMTelemetryAudit.model_validate(audit_dict)
 
-        # Phase 2: Stage Recommended Orders (ZERO autonomous submission!)
+        # Phase 2: Stage Recommended Payer PA & DME/Home-Health Coordination (ZERO autonomous submission!)
         self._phase = "PORTAL_STAGING"
         anomaly_codes = {a.code for a in audit.anomalies}
         if "PDC_REFILL_GAP" in anomaly_codes or "HF_WEIGHT_GAIN_24H" in anomaly_codes:
             self._staged_orders.append(
                 {
-                    "order_type": "rx_refill",
+                    "order_type": "payer_pa_release",
                     "item_code": inp.rx_id,
-                    "reason": "HF weight retention / critical refill gap detected in RPM audit",
+                    "reason": "Clear payer PA / specialty benefits hold for EHR-prescribed discharge med",
                 }
             )
         if "HF_WEIGHT_GAIN_24H" in anomaly_codes or "HF_WEIGHT_GAIN_7D" in anomaly_codes:
             self._staged_orders.append(
                 {
-                    "order_type": "home_bmp_lab",
+                    "order_type": "dme_home_health_referral",
                     "item_code": inp.lab_service_code,
-                    "reason": "Electrolyte/renal BMP monitoring recommended for diuretic review",
+                    "reason": "Schedule Home-Health RN / cellular scale DME setup under 48h TCM pathway",
                 }
             )
 
@@ -249,9 +252,16 @@ class PostDischargePathwayWorkflow:
 
             self._phase = "EXECUTING_ORDERS"
             approval_token = f"MD-APPROVAL-{decision.clinician_id}"
+            alias_map = {
+                "rx_refill": "payer_pa_release",
+                "home_bmp_lab": "dme_home_health_referral",
+            }
+            approved_norm = {alias_map.get(o, o) for o in decision.approved_orders} | set(
+                decision.approved_orders
+            )
             for staged in self._staged_orders:
                 otype = staged["order_type"]
-                if otype not in decision.approved_orders:
+                if otype not in approved_norm:
                     continue
                 idem_key = make_order_idempotency_key(
                     pathway_id=inp.pathway_id,

@@ -7,6 +7,7 @@
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 from typing import Any, Literal
 
@@ -15,6 +16,8 @@ import numpy as np
 from services.common.phi import PHIPseudonymizer
 from services.llm_platform.serving_client import SelfHostedServingClient
 from services.memory_events.bitemporal_kg import embed_clinical_text
+
+_PATIENT_ID_RE = re.compile(r"\b(?:PT|MRN)-\d+\b", re.I)
 
 
 @dataclass(slots=True)
@@ -99,6 +102,7 @@ class FinOpsCareOpsRouter:
         self.confidence_threshold = confidence_escalation_threshold
         self.stats = {
             "tier0_hits": 0,
+            "tier0_phi_bypassed": 0,
             "tier1_calls": 0,
             "tier2_calls": 0,
             "prefix_cache_hits": 0,
@@ -138,9 +142,23 @@ class FinOpsCareOpsRouter:
         known_patient_names: list[str] | None = None,
         json_schema: dict[str, Any] | None = None,
         allow_cache: bool = True,
+        patient_scoped: bool = False,
     ) -> RouteDecision:
-        # Tier 0: Protocol-versioned semantic cache (for routine non-patient-specific lookups)
-        if allow_cache and complexity == "routine":
+        # Strict Healthcare Guard: NEVER read or write Tier-0 shared semantic cache for patient-scoped
+        # or PHI-containing prompts (prevents cross-patient answer leakage!).
+        phi_hits = PHIPseudonymizer().scrub(prompt, known_names=known_patient_names)[1]
+        is_patient_specific = (
+            patient_scoped
+            or bool(known_patient_names)
+            or phi_hits > 0
+            or bool(_PATIENT_ID_RE.search(prompt))
+        )
+        can_use_tier0 = allow_cache and complexity == "routine" and (not is_patient_specific)
+        if allow_cache and complexity == "routine" and is_patient_specific:
+            self.stats["tier0_phi_bypassed"] += 1
+
+        # Tier 0: Protocol-versioned semantic cache (STRICTLY non-PHI clinical guidelines / payer FAQs)
+        if can_use_tier0:
             cached = self.cache.lookup(task_type, prompt)
             if cached is not None:
                 self.stats["tier0_hits"] += 1
@@ -164,7 +182,7 @@ class FinOpsCareOpsRouter:
             self.stats["total_cost_usd"] += cost
             if resp.prefix_cache_hit:
                 self.stats["prefix_cache_hits"] += 1
-            if allow_cache:
+            if can_use_tier0:
                 self.cache.put(task_type, prompt, resp.content)
             return RouteDecision(
                 tier="tier1_local_student",

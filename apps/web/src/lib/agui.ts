@@ -35,8 +35,10 @@ export function subscribeAGUI(
   threadId: string,
   onEvent: (evt: AGUIEvent) => void,
   onStatus: (status: "connected" | "offline") => void,
+  authToken?: string,
 ): () => void {
-  const url = `${voiceBaseUrl.replace(/\/$/, "")}/ag-ui/stream/${encodeURIComponent(threadId)}`;
+  const qs = authToken ? `?token=${encodeURIComponent(authToken)}` : "";
+  const url = `${voiceBaseUrl.replace(/\/$/, "")}/ag-ui/stream/${encodeURIComponent(threadId)}${qs}`;
   const es = new EventSource(url);
   es.onopen = () => onStatus("connected");
   es.onerror = () => onStatus("offline");

@@ -188,7 +188,7 @@ def test_wav_pcm16_audio_and_openai_realtime_s2s_and_ws_mic(tmp_path: Path) -> N
     speech_b64 = base64.b64encode(synthesize_soft_pcm16_cue(duration_ms=60.0)).decode("ascii")
     silence_b64 = base64.b64encode(b"\x00\x00" * 480).decode("ascii")
 
-    with client.websocket_connect("/ws/duplex/mic-test-1") as ws:
+    with client.websocket_connect("/ws/duplex/mic-test-1?token=demo-admin-token") as ws:
         for _ in range(3):
             ws.send_json({"type": "audio_pcm16_b64", "pcm16_b64": speech_b64})
         vad_ev = None

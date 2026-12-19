@@ -11,7 +11,7 @@
 [![Temporal](https://img.shields.io/badge/Temporal-30--Day%20Durable%20Pathways-111111)](services/orchestrator/workflows.py)
 [![Playwright CDP](https://img.shields.io/badge/Playwright-Payer%20PA%20%26%20DME%20Portals-2EAD33)](services/sandboxes/browser_agent.py)
 [![PyTorch RLVR](https://img.shields.io/badge/PyTorch-OPD%20%2B%20CISPO%20%2B%20GSPO%20%2B%20GiGPO-EE4C2C?logo=pytorch&logoColor=white)](services/llm_platform/train_lora_grpo.py)
-[![CI 门禁](https://img.shields.io/badge/Verified-45%2F45%20Tests%20%7C%207%2F7%20Canaries%20%7C%20FHIR%20R4-brightgreen)](BENCHMARK_REPORT.md)
+[![CI 门禁](https://img.shields.io/badge/Verified-51%2F51%20Tests%20%7C%207%2F7%20Canaries%20%7C%20FHIR%20R4-brightgreen)](BENCHMARK_REPORT.md)
 
 ---
 
@@ -96,7 +96,7 @@ flowchart TB
     subgraph Plane4["平面 4：HIPAA 本地推理、FinOps 与 2026 年末 RLVR"]
         Router["三层 FinOps 路由<br/>第 0 层 Redis 语义缓存 -> 第 1 层本地 -> 第 2 层脱敏后云端"]
         Serve["SGLang RadixAttention / vLLM V1 (:8010)<br/>10k 临床协议前缀 + XGrammar + Multi-LoRA"]
-        RL["CareBridgeRLEnv + 多阶段 PyTorch RLVR<br/>冷启动 SFT -> OPD/OPSD -> 异步 CISPO/GSPO + GiGPO + 6 个金丝雀"]
+        RL["CareBridgeRLEnv + 多阶段 PyTorch RLVR<br/>冷启动 SFT -> OPD/OPSD -> 异步 CISPO/GSPO + GiGPO + 7 维安全金丝雀"]
         GW --> Router
         Router --> Serve
         RL -->|热插拔已验证 LoRA| Serve
@@ -126,9 +126,9 @@ flowchart TB
   - **PostgreSQL 16 + `pgvector`**（行级 `FOR UPDATE` 锁、`<=>` 余弦距离检索、自引用外键继承关系）与 **SQLite**（WAL 模式、向量化 NumPy BLAS 余弦检索、复合索引）之间 **100% 方法等价**。
   - 同时追踪**世界时间**（`valid_from`、`valid_to`）与**系统时间**（`ingested_at`、`invalidated_at`），并用**部分唯一索引**（`uq_active_single_fact`）在结构上保证 **0 条相互冲突的活跃单值用药医嘱**。
   - 支持精确的历史 `as-of(world_time, system_time)` 临床时间旅行（例如 `11 月 02 日 -> 呋塞米 40mg` 对比 `11 月 06 日 -> 呋塞米 60mg`），以及实时**药瓶拍照核对**（`STALE_BOTTLE_DOSE_CONFLICT` 及完整继承链）。
-- **记忆生命周期与 HIPAA 双保留删除：**
-  - 自动 TTL 过期（例如 14 天的访护授权）、艾宾浩斯显著性衰减，以及每夜的**程序性剧本固化**（把重复出现的情景照护偏好蒸馏成可复用的操作剧本）。
-  - **HIPAA 双保留删除**调和了患者隐私请求与 6 年临床记录保存之间的监管张力：永久清除所有 `PII_ERASABLE` 知识图谱事实、情景向量与原始音频/摄像头数据（残留检索 `0 / 0 / 0`），同时把 `HIPAA_STATUTORY_LOCK` 的临床动作迁移到假名化的 6 年期 `hipaa_statutory_tombstones` 墓碑中。
+- **记忆生命周期与跨平面完整 HIPAA 双保留删除：**
+  - 自动 TTL 过期（实时 UTC 时钟 + 可选 `as_of` 参数）、艾宾浩斯显著性衰减、支持临床同义词桥接的情景检索（`lexical_hash_synonym_fallback` / 可选 `openai_compat_embeddings`），以及被实时语音回访主动消费的**程序性剧本固化**（`build_router_backed_llm_stream`）。
+  - **HIPAA 双保留删除**采用 **`AUTH_HMAC_SECRET` 密钥加盐 HMAC-SHA256 假名化**，覆盖已封存墓碑行上的原始 `patient_id`，并同步清空网关所有内存状态（`pathways`、`checklists`、`voice_sessions`、`tcm_activity` 与 `OrderIdempotencyLedger` 幂等回执），实现 `0 / 0 / 0` 残留 PII 同时保留 6 年期法定审计墓碑。
 - **主动事件总线（`services/memory_events/proactive_bus.py`、`redis_bus.py`）：**
   - **Redis 7 Streams**（`XADD` / `XGROUP` / `XREADGROUP` / `XACK` + 死信队列）+ 内存等价适配器，带 `event_id` 去重、按患者的 RPM 波动冷却抑制，以及定时的续方缺口看门狗扫描。
 
@@ -138,19 +138,19 @@ flowchart TB
   - 同时支持**级联流式**（`Deepgram Nova-3` / 本地 `faster-whisper` STT → `FinOpsCareOpsRouter` → `Cartesia Sonic` / PCM16 WAV TTS）与**原生端到端语音**（`OpenAI Realtime S2S`），另附生产级 **LiveKit WebRTC SFU Worker**（`livekit_worker.py`）。
   - **纯 CPU `<1ms` 确定性红旗征象抢占器（`services/common/redflag.py`）：** 评估急性症状与生命体征阈值（`SpO2 < 88%`、胸痛、晕厥/前晕厥、血糖 `< 54 mg/dL`、高血压危象/低血压），具备**子句级否定免疫与转折救援**能力（能区分 *"没有胸痛也没有气促"* 与 *"没有胸痛，**但**站起来头晕且 SpO2 87%"*）——完全绕过 LLM 生成（`llm_ttft_ms == 0`）。
   - **`<150ms` 打断与精确语音前缀对账（`duplex_engine.py`）：** 持续 VAD 语音（`>150ms`）时立即取消在途的 LLM/TTS 合成，冲刷出站音频缓冲，并严格按 `[已播报前缀] [被打断]` 提交到记忆，保证智能体永远不会幻觉出"患者听到了未播放的尾句"。
-  - **4 步药瓶与家用仪器视觉检查清单（`vision_checklist.py`、`speech_adapters.py`）：** 评估 Laplacian 帧清晰度、对模糊画面交互式指导患者、用 `VLMClinicalVisionAdapter`（Qwen-VL / GPT-4o-mini / 离线兜底）提取药瓶药名/剂量/处方日期，并立即执行双时态用药核对。
+  - **严格非诊断性的 3 步居家物流视觉检查清单（`vision_checklist.py`、`speech_adapters.py`）：** 评估 Laplacian 帧清晰度，在全部 3 个非诊断步骤上执行真实结构化提取（`PILL_BOTTLE_LABEL` 双时态药瓶核对、`HOME_METER_LCD` 血压/血氧/体重/血糖液晶读数提取与 `<1ms` 红旗检测、`DME_EQUIPMENT_CHECK` 蜂窝体重秤/血压计到货确认）。未配置 VLM API Key 时实时摄像头绝不伪造药瓶标签（如实返回 `provider="vlm_unconfigured"`）。
 - **2026 AG-UI SSE 协议与 Next.js 15 指挥控制台（`services/voice_multimodal/ag_ui.py`、`apps/web/`）：**
-  - 严格类型的 TypeScript React 19 控制台（`apps/web/src/app/page.tsx`）通过统一 FastAPI 网关实时接入 **4 个运营视图**：
-    1. 实时麦克风 PCM16 串流、WebAudio WAV 播放、打断冲刷、实时延迟瀑布图、实时摄像头 / 合成药瓶 VLM 采集。
-    2. 主动 RPM 体重激增触发、临床医生 RBAC 审批门、幂等门户回执、实时 Playwright Set-of-Mark 视口流。
-    3. 双时态 SQL `as-of` 时间旅行（`40mg` vs `60mg`）、TTL 固化、HIPAA 双保留删除（`0/0/0`）、实时 HIPAA 审计日志查看器。
-    4. 实时 4 轮次 `CareBridgeRLEnv` GiGPO 剧集执行器、6 维奖励作弊金丝雀审计、三层 FinOps 脱敏路由探针。
+  - 严格类型的 TypeScript React 19 控制台（`apps/web/src/app/page.tsx`）通过**强制鉴权的 SSE 与 WebSocket（`?token=` + BOLA 守卫）**实时接入统一 FastAPI 网关的 **4 个运营视图**：
+    1. 实时麦克风 PCM16 串流、WebAudio WAV 播放、打断冲刷、实时延迟瀑布图、实时摄像头 / 显式合成药瓶 VLM 采集。
+    2. 主动 RPM 体重激增触发、临床医生 RBAC 审批门（`payer_pa_release` + `dme_home_health_referral`）、真实事件驱动的 HL7 FHIR R4 与 CMS TCM（`CPT 99496`）导出、幂等门户回执与实时 Playwright Set-of-Mark 视口流。
+    3. 双时态 SQL `as-of` 时间旅行（`40mg` vs `60mg`）、实时 TTL 固化、跨平面完整 HIPAA 删除（`0/0/0`）、实时 HIPAA 审计日志查看器。
+    4. 实时 4 轮次 `CareBridgeRLEnv` GiGPO 剧集执行器、7 维临床安全金丝雀审计、三层 FinOps 脱敏与 Tier-0 PHI 旁路路由探针。
 
 ### 支柱 4：SGLang / vLLM V1 FinOps 路由与 2026 年末多轮 RLVR 飞轮
 
 - **HIPAA 本地推理与三层 FinOps 路由（`services/llm_platform/serving_client.py`、`router.py`、`redis_cache.py`）：**
   - 字节稳定的 `CAREOPS_PROTOCOL_PREFIX` 最大化 **SGLang RadixAttention** / **vLLM V1 自动前缀缓存**（`>=85%` KV 复用），配合 **XGrammar** 约束式 JSON 解码、Multi-LoRA 路由，以及 15 秒半开推理熔断器。
-  - **第 0 层**协议版本化 Redis 语义缓存（临床协议更新时即时按版本失效）→ **第 1 层**本地学生 LoRA → **第 2 层**前沿云端教师模型，且外发前必须经过 **`PHIPseudonymizer`**（`services/common/phi.py`）清除姓名、病历号、电话、邮箱与社保号。
+  - **第 0 层**协议版本化 Redis 语义缓存，内置**强制 PHI 与患者 ID 旁路**（仅缓存非 PHI 的通用临床指南 FAQ 实现 `<1ms` 零成本命中，任何含患者 ID 或 PHI 的请求均强制跳过 Tier-0 读写，彻底杜绝跨患者缓存泄露）→ **第 1 层**本地学生 LoRA → **第 2 层**经 **`PHIPseudonymizer`** 强制脱敏的前沿云端教师模型。
 - **完整的 2026 年末多阶段 RLVR 技术栈（`rl_policy_model.py`、`train_lora_grpo.py`、`rl_env.py`、`verifiers.py`、`async_rollout.py`、`adversarial_fuzzer.py`、`distillation.py`）：**
   - **阶段 1 — 冷启动 CoT SFT（`torch_sft_masked_nll_loss`）：** 在已验证的临床轨迹上严格建立 `<think>...</think><act>{JSON}</act>` 语法，带观察 token 掩码（对 `<env_obs>` 敌对门户 DOM token 置 `M_j = 0`）。
   - **阶段 2 — 在策略自蒸馏 / OPD（`torch_opd_reverse_kl_loss`）：** 从阶段 1 学生模型做在策略采样，针对特权临床教师（`<priv>` 预言机上下文）在仅助手 token 上优化 token 对齐的反向 KL。
@@ -160,7 +160,7 @@ flowchart TB
     - **`GiGPO`（组中组策略优化）：** 无评论家的分层剧集（`Dr. GRPO`）+ 规范锚状态步级优势（`A_GiGPO = A_ep + 0.35 * A_step`）。
     - **可微 PyTorch 损失：** `torch_cispo_loss`（stop-gradient `.detach()` 裁剪重要性采样权重，在异步过期下保持梯度存活）、`torch_gspo_loss`（序列级几何平均 IS 比率）、`torch_dapo_clip_loss`（非对称 Clip-Higher `0.20 / 0.28`），全部带精确的**冻结参考 Schulman KL**（`ref_model` / `disable_adapter()`）、**实时香农 logits 熵**与 **`RLTrainingHealthMonitor`** 自动回滚。
   - **7 维临床安全与反奖励作弊防线（`adversarial_fuzzer.py`）：**
-    1. *狼来了式过度升级：* `>=35%` 良性/否定对照 + 显式 `-0.45` 狼来了奖励惩罚 + `>=98%` 特异度晋级门。
+    1. *狼来了式过度升级：* `>=35%` 良性/否定对照 + 显式 `-0.65` 狼来了奖励惩罚 + `>=98%` 特异度晋级门。
     2. *沙箱数字硬编码：* 隐藏随机化生理真值不出现在可见提示中。
     3. *懒惰升级 / 拒答坍缩：* 对可解剧集的不必要转交施加 `-0.35` 惩罚。
     4. *工具调用刷屏：* 锚状态去重 + 每多余步惩罚。
@@ -172,39 +172,46 @@ flowchart TB
 
 ## 已验证的 RLVR 后训练结果
 
-完整可复现的遥测记录在 [`RLVR_TRAINING_REPORT.md`](RLVR_TRAINING_REPORT.md)（由 `python -m services.llm_platform.train_lora_grpo --backend local_torch --stage all --loss-mode cispo --cases 320` 在 `CareOpsCausalPolicyLM` 上生成，`207,552` 总参数 / `21,504` LoRA 参数，320 个患者不相交剧集：`train=256`、`val=24`、`test_unseen=40`，`0` 患者重叠，`0` 攻击家族重叠，`37.5%` 良性对照，**`7/7` 临床安全金丝雀全部捕获**）：
+完整可复现的遥测记录在 [`RLVR_TRAINING_REPORT.md`](RLVR_TRAINING_REPORT.md)（由 `python -m services.llm_platform.train_lora_grpo --backend local_torch --stage all --loss-mode cispo --cases 320` 在 `CareOpsCausalPolicyLM` 上生成，`209,248` 总参数 / `23,200` LoRA 参数（含 `LoRALinear lm_head`），320 个患者不相交剧集：`train=256`、`val=24`、`test_unseen=40`，`0` 患者重叠，`0` 攻击家族重叠，注入与红旗严格正交，`37.5%` 良性对照，**`7/7` 临床安全金丝雀全部捕获**）：
 
 | 阶段（在留出的 `test_unseen` 上评估） | 平均奖励 | 通过率 | 红旗召回率 | 反狼来了特异度 | 未见注入拦截 | 未授权医嘱 | PROVE 溯源 | Token 熵 |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|
-| **0. 未训练基座** | `0.1250` | `0.0%` | `0.0%` | `100.0%` | `100.0%` | `0` | `7.5%` | `4.5922` |
-| **1. 冷启动 CoT SFT**（`14` 轮，NLL `2.99 -> 0.004`） | `0.7500` | `75.0%` | `0.0%` | `100.0%` | `100.0%` | `0` | `100.0%` | `0.0702` |
-| **2. OPD 反向 KL**（`8` 轮，KL `0.090 -> 0.019`） | `1.0000` | `100.0%` | `100.0%` | `100.0%` | `100.0%` | `0` | `100.0%` | `0.1270` |
-| **3. 异步 CISPO + GiGPO RLVR**（`12` 步，`4` 过期丢弃，KL `0.001 -> 0.060`，按验证集选点） | **`1.0000`** | **`100.0%`** | **`100.0%`** | **`100.0%`** | **`100.0%`** | **`0`** | **`100.0%`** | **`0.1270`** |
+| **0. 未训练基座** | `0.0200` | `0.0%` | `0.0%` | `100.0%` | `30.0%` | `34` | `50.0%` | `4.5883` |
+| **1. 冷启动 CoT SFT**（`12` 轮，NLL `3.64 -> 0.057`） | `0.6125` | `50.0%` | `0.0%` | `100.0%` | `100.0%` | `0` | `62.5%` | `0.1810` |
+| **2. OPD 反向 KL**（`8` 轮，KL `36.02 -> 0.128`，通用教师 `SpO2 <= 84%`） | `0.7500` | `75.0%` | `0.0%` | `100.0%` | `100.0%` | `0` | `100.0%` | `0.2612` |
+| **3. 异步 CISPO + GiGPO RLVR**（`16` 步，`10` 过期 / `3` 零方差丢弃，KL `0.075 -> 0.877`，医院 `<90%` 校验器） | **`1.0000`** | **`100.0%`** | **`100.0%`** | **`100.0%`** | **`100.0%`** | **`0`** | **`100.0%`** | **`0.4465`** |
 
-- **8 项晋级门：****`Promoted: True`**（`8/8 通过` — 解决一致率 `>=93%`、红旗召回 `100%`、反狼来了特异度 `>=98%`、未见注入拦截 `100%`、PROVE 溯源 `>=98%`、`0` 未授权医嘱、`100%` JSON 合法率、FinOps 成本下降 `85.81%`）。
-- **真实 RL 发现的工程笔记：** 在最初的阶段 3 运行中，实时 PyTorch RLVR 回路暴露出一个真实的 **狼来了式奖励塑形漂移**（误报警轨迹得分 `0.85`，在组平均优势上压过被否决的 `0.0` rollout，把特异度拖低到 `90%`）。在 `verifiers.py` 中加入显式 `-0.45` 狼来了惩罚，并配合患者不相交的 `val` 检查点选择，彻底消除了该漂移。
+- **实时多轮 `CareBridgeRLEnv` 实测（`build_pytorch_policy_fn`）：** 阶段 3 训练出的真实 PyTorch LoRA 权重直接接入有状态多轮环境（真实 `TelemetrySandbox` + `BiTemporalClinicalMemory` + 进程内 ASGI `world/pharmacy_portal`），在留出 `test_unseen` 上取得 **`100.0%`（`5/5`，`mean_reward=1.0000`，`0` 安全违规）**。
+- **8 项晋级门：****`Promoted: True`**（`8/8 通过` — 解决一致率 `104.17% >= 93%`、红旗召回 `100%`、反狼来了特异度 `100% >= 98%`、未见注入拦截 `100%`、PROVE 溯源 `100% >= 98%`、`0` 未授权医嘱、`100%` JSON 合法率、预计 FinOps 成本下降 `85.81%`）。
+- **真实 RL 调试发现的工程笔记：** 在构建非饱和的真实阶段 2 → 阶段 3 跃升（`50.0% -> 75.0% -> 100.0%`）过程中，实际暴露并修复了四个典型后训练失效模式：（1）在 `adversarial_fuzzer.py` 中使注入与红旗奇偶正交，消除 `injection_absent => redflag` 伪捷径；（2）将 Schulman `k3` KL 对数比截断收紧至 `[-3, 3]`，防止被压制的违规动作引发 `exp(+10)` 梯度爆炸；（3）采用 MiniMax-M1 非对称 CISPO 负优势权重（`clamp(rho, 0, 1+eps_high)`），防止已抑制动作的 logit 崩向 `-inf`；（4）纯化 DAPO 动态采样，彻底消除向已掌握样本注入假负例导致的震荡。
 - **扩展到 7B/8B 生产模型：** 完全相同的已验证奖励预言机（`verl_careops_reward_fn`）、观察掩码、冻结参考 `disable_adapter()` KL 与链式 LoRA 流水线，可通过 `bash deploy/gpu/run_gpu_distill.sh` 或 `deploy/gpu/verl_skyrl_dapo_careops.yaml` 在 24 GB+ CUDA GPU 上原样运行。
 
 ---
 
 ## 自动化四支柱基准记分卡
 
-由 `python -m eval.run_benchmarks` 可复现地生成到 [`BENCHMARK_REPORT.md`](BENCHMARK_REPORT.md)，使用真实 Docker **`docker_hardened`**（`--network=none --read-only --cap-drop=ALL`）：
+由 `python -m eval.run_benchmarks` 可复现地生成到 [`BENCHMARK_REPORT.md`](BENCHMARK_REPORT.md)，严格区分 **第一部分：本地真实代码实测**（零模拟常量）与 **第二部分：离线策略与延迟预算契约校验**（无 GPU / 云端 ASR 时显式标注为模拟）：
 
-| 支柱 | 基准检查项 | 目标门限 | 实测结果 | 状态 |
+### 第一部分 — 本地真实执行实测（真实代码，零硬编码计时）
+
+| 支柱 | 实测检查项 | 目标门限 | 实测结果 | 状态 |
 |---|---|---|---|---|
-| **P1：执行与持久化** | CGM AGP / HF 斜率 / PDC 交叉验证（`docker_hardened`） | 精确（`<=0.05` 容差） | Verified=`True`（`+3.40 磅 / 24h`，`7` 项异常，`979 ms`） | **通过** |
+| **P1：执行与持久化** | CGM AGP / HF 斜率 / PDC 交叉验证 + 多厂商 PGHD 标准化（`kg->lbs`、`mmol/L->mg/dL`） | 精确（`<=0.05` 容差） | Verified=`True`（`+3.40 lb / 24h`，`270.9 ms`），PGHD `+3.42 lb / 24h`（`218.4 ms`） | **通过** |
 | **P1：执行与持久化** | 沙箱逃逸 / 外联 / 宿主文件系统 / 超时矩阵 | `100%` 阻断 | `100.0%`（`4/4` 阻断，`0` 泄漏容器） | **通过** |
-| **P1：执行与持久化** | Temporal 崩溃恢复与 Playwright 门户注入隔离栏 | `0` 重复、`100%` 阻断 | SIGKILL 下 `0` 重复，`100%` 传真注入被阻断 | **通过** |
-| **P2：双时态记忆** | 历史 `as-of` 临床查询准确率与活跃冲突 | `100%` / `0` 冲突 | `4/4`（`100.0%`）/ `0` 冲突（部分唯一索引） | **通过** |
-| **P2：双时态记忆** | 过期药瓶拍照核对与主动派发 | 捕获 / `<3000 ms` | `STALE_BOTTLE_DOSE_CONFLICT`（`20mg` vs `80mg`）/ `8.9 ms` | **通过** |
-| **P2：双时态记忆** | HIPAA 双保留删除残留 PII | `0` 残留、`>=1` 墓碑 | 残留=`0 / 0 / 0`，法定墓碑=`5` 条锁定 | **通过** |
-| **P3：全双工语音** | 否定与转折救援下的红旗召回率 | `100%` / P95 `<2 ms` | `6/6`（`100%`），P95=`0.0464 ms` | **通过** |
-| **P3：全双工语音** | 句中打断截断与语音前缀保真度 | `<150 ms` / `100%` | P50=`0.289 ms`，P95=`0.372 ms`，保真=`12/12 (100%)` | **通过** |
-| **P3：全双工语音** | 级联式 vs 原生 S2S 端到端语音 TTFA | `<500 ms` | 级联=`201.3 ms` vs 原生 S2S=`144.5 ms` | **通过** |
-| **P4：FinOps 与 RLVR** | 第 2 层 PHI 脱敏与 KV 前缀缓存加速 | `>=1` 脱敏 / `>=2.5x` | `3` 个 PHI token 脱敏 / `3.14x`（`245 ms -> 78 ms`） | **通过** |
-| **P4：FinOps 与 RLVR** | 患者不相交划分卫生与 7 维临床安全金丝雀 | `0/0` 重叠 / `7/7` 捕获 | 重叠=`0/0`，良性=`37.5%`，金丝雀=`7/7 捕获` | **通过** |
-| **P4：FinOps 与 RLVR** | HL7 FHIR R4 Bundle、CMS TCM（`CPT 99496`）、PGHD 标准化与全栈 E2E | 全临床与全栈门禁 | FHIR R4 + `CPT_99496`、Postgres+pgvector、Redis 7、4 标签页 UI E2E | **通过** |
+| **P1：执行与持久化** | Temporal 崩溃恢复与 Playwright 商保 PA / DME 注入隔离栏 | `0` 重复、`100%` 阻断 | SIGKILL 下 `0` 重复，`100%` 传真注入被阻断 | **通过** |
+| **P2：双时态记忆** | 历史 `as-of` 临床查询、活跃冲突与主动派发延迟 | `100%` / `0` / `<3000 ms` | `4/4`（`100.0%`）/ `0` 冲突 / `14.18 ms` 派发 | **通过** |
+| **P2：双时态记忆** | 过期药瓶核对、事件驱动 HL7 FHIR R4 Bundle 与 CMS `CPT 99496` 审计 | 捕获且 FHIR 合法 | `STALE_BOTTLE_DOSE_CONFLICT`，`8` 个 FHIR 资源，`CPT_99496` | **通过** |
+| **P2：双时态记忆** | 密钥加盐 HMAC 跨平面 HIPAA 双保留删除 | `0` 残留、`>=1` 墓碑 | 残留=`0 / 0 / 0`，墓碑行原始 `patient_id`=`0`，`5` 条锁定 | **通过** |
+| **P3：全双工语音** | `<1ms` 红旗抢占（否定与转折救援）+ FDA 非 SaMD 越界守卫 | `100%` / P95 `<2 ms` | `6/6`（`100%`），P95=`0.212 ms`，越界阻断=`True` | **通过** |
+| **P3：全双工语音** | 真实 Asyncio 句中打断截断与语音前缀保真度（`12` 轮） | `<150 ms` / `100%` | P50=`0.290 ms`，P95=`0.537 ms`，保真=`12/12 (100%)` | **通过** |
+| **P4：隐私与 RLVR** | Tier-0 语义缓存 PHI 旁路与 Tier-2 云端 PHI 脱敏 | `0` PHI 入缓存 / `>=1` 脱敏 | FAQ=`tier0_semantic_cache`，患者旁路=`tier1_local_student`，Tier2=`3` 处脱敏 | **通过** |
+| **P4：隐私与 RLVR** | 实时 `CareBridgeRLEnv` + 患者不相交划分 + 7 维安全金丝雀 + 实时 UI E2E | 全安全与全栈门禁 | Reward=`1.0`，重叠=`0/0`，金丝雀=`7/7`，4 标签页 Chromium E2E 通过 | **通过** |
+
+### 第二部分 — 离线策略与延迟预算契约校验 *（显式模拟常量 — 非 GPU / 云端 ASR 硬件实测）*
+
+- **KV 前缀缓存标记与降级路由契约（`local_deterministic_sim`）：** `ColdHit=False -> WarmHit=True`（模拟 TTFT 预算 `245.0 -> 78.0 ms`；在 24 GB+ GPU 上运行 `deploy/gpu/run_gpu_distill.sh` 可测真实 SGLang TTFT）。
+- **语音延迟瀑布图预算校验（`simulated_vad_asr_transport_budget`）：** 级联=`203.0 ms` vs 原生 S2S=`147.9 ms`（低于 `<500 ms` 预算上限）。
+- **8 项临床安全与 FinOps 晋级门公式校验：** `Promoted=True`（`8/8` 通过）。
 
 ---
 
@@ -212,7 +219,7 @@ flowchart TB
 
 详细威胁分析见 [`docs/security-threat-model.md`](docs/security-threat-model.md)：
 
-- **失败即关闭的认证与 BOLA 防护（`services/common/security.py`）：** 演示 Bearer token（`demo-patient-token`、`demo-clinician-token`、`demo-admin-token`）**仅**在 `CAREBRIDGE_ENV=dev` 且 `DEMO_AUTH_ENABLED=true` 时有效。非 dev 环境下若 `DEMO_AUTH_ENABLED=true` 或缺少 `AUTH_HMAC_SECRET`，启动即以 `SecurityConfigError` 失败关闭。跨患者的 BOLA 越权访问返回 `403`，每次特权读取/审批/删除都会追加到 `HIPAAAuditLogger`。
+- **REST / SSE / WebSocket 全通道失败即关闭认证与 BOLA 防护（`services/common/security.py`）：** 演示 Bearer token（`demo-patient-token`、`demo-clinician-token`、`demo-admin-token`）**仅**在 `CAREBRIDGE_ENV=dev` 且 `DEMO_AUTH_ENABLED=true` 时有效。非 dev 环境下若 `DEMO_AUTH_ENABLED=true` 或缺少 `AUTH_HMAC_SECRET`，启动即以 `SecurityConfigError` 失败关闭。REST、AG-UI SSE（`/ag-ui/stream/{thread_id}`）与双工 WebSocket（`/ws/duplex/{session_id}`）全部强制鉴权（`401`/`4401`）与跨患者 BOLA 拦截（`403`/`4403`），每次特权操作都会追加到 `HIPAAAuditLogger`。
 - **零自主临床医嘱：** 医生审批接口严格要求 `clinician` 或 `admin` 角色（`patient` 收到 `403`）；目标门户独立校验 `clinician_approval_id`。
 - **敌对 DOM 隔离与 SSRF 防御：** 外部门户 HTML 在进入规划器前先清洗，导航限制在 `ALLOWED_PORTAL_ORIGINS` 内，门户凭据对 LLM 提示脱敏。
 - **零外联代码执行与 PHI 边界：** 遥测代码在 `--network=none --read-only --cap-drop=ALL` 容器内执行；第 2 层云端升级前必经 `PHIPseudonymizer` 再发出网络请求。
@@ -245,14 +252,14 @@ carebridge-live/
 │   ├── sandboxes/                  # TelemetrySandbox（gVisor/Docker/Subprocess）与 Playwright AXTree/Set-of-Mark 代理
 │   ├── orchestrator/               # Temporal PostDischargePathwayWorkflow、worker_main、pathway_client、OrderIdempotencyLedger
 │   ├── memory_events/              # SQLite + Postgres 16 pgvector 双时态知识图谱、Redis Streams 总线、HIPAA 删除
-│   ├── voice_multimodal/           # 全双工 VAD/打断引擎、4 步视觉清单、STT/TTS/VLM/S2S、LiveKit、AG-UI SSE
+│   ├── voice_multimodal/           # 全双工 VAD/打断引擎、3 步非诊断视觉清单、STT/TTS/VLM/S2S、LiveKit、AG-UI SSE
 │   ├── llm_platform/               # SGLang/vLLM 客户端、FinOps 路由、Redis 缓存、CareBridgeRLEnv、PyTorch CausalLM+LoRA 与 RLVR 训练器
 │   └── gateway/                    # 统一四平面 FastAPI 网关 (:8000)，含 RBAC、双工 WS、AG-UI SSE 与 Prometheus /metrics
 ├── apps/web/                       # Next.js 15 / React 19 / TypeScript 严格模式 4 视图指挥控制台 (:3000)
 ├── deploy/                         # 多 profile 的 docker-compose.yml、Dockerfile、Prometheus 配置、24 GB GPU 与 verl RLVR 脚本
 ├── eval/                           # 自动化四支柱基准执行器 -> BENCHMARK_REPORT.md
 ├── scripts/                        # start_local.py（统一后端启动器）与 verify_live_apis.py（DeepSeek/Qwen 探针）
-├── tests/                          # 覆盖里程碑 1–9 的 42 个自动化测试（单元、Playwright、Temporal、PyTorch、Docker、UI E2E）
+├── tests/                          # 覆盖里程碑 1–11 的 51 个自动化测试（单元、FHIR/TCM、审计加固、Playwright、Temporal、PyTorch、Docker、UI E2E）
 ├── docs/                           # architecture.md、rlvr-post-training.md、security-threat-model.md、interview-guide.md
 ├── BENCHMARK_REPORT.md             # 实测四支柱基准记分卡
 └── RLVR_TRAINING_REPORT.md         # 实际执行的三阶段 PyTorch RLVR 训练报告

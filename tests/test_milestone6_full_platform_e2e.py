@@ -110,8 +110,8 @@ def test_unified_gateway_all_four_planes_end_to_end(tmp_path: Path) -> None:
     assert r_vis.json()["med_reconciliation"]["status"] == "STALE_BOTTLE_DOSE_CONFLICT"
     assert len(r_vis.json()["bottle_preview_b64"]) > 200
 
-    # Plane 3: Live Full-Duplex WebSocket with router-backed stream + WAV + <1ms Red-Flag
-    with client.websocket_connect("/ws/duplex/PT-1042-session") as ws:
+    # Plane 3: Live Full-Duplex WebSocket with authenticated token + router-backed stream + <1ms Red-Flag
+    with client.websocket_connect("/ws/duplex/PT-1042-session?token=demo-admin-token") as ws:
         ws.send_json({"type": "user_turn", "text": "Please check my Furosemide dose."})
         resp1 = ws.receive_json()
         assert resp1["type"] == "assistant_turn"
@@ -143,7 +143,7 @@ def test_unified_gateway_all_four_planes_end_to_end(tmp_path: Path) -> None:
         json={
             "clinician_id": "DR-KIM-441",
             "approved": True,
-            "approved_orders": ["rx_refill", "home_bmp_lab"],
+            "approved_orders": ["payer_pa_release", "dme_home_health_referral"],
         },
         headers=clinician_hdr,
     )

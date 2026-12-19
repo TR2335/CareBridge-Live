@@ -101,10 +101,20 @@ class HealthPortalAction(BaseModel):
     summary: str | None = None
 
 
+OrderType = Literal[
+    "payer_pa_release",
+    "dme_home_health_referral",
+    "dme_replacement",
+    # Legacy aliases preserved for backward-compatible API callers
+    "rx_refill",
+    "home_bmp_lab",
+]
+
+
 class PortalOrderReceipt(BaseModel):
     idempotency_key: str
     portal: Literal["pharmacy_portal", "dme_lab_portal"]
-    order_type: Literal["rx_refill", "home_bmp_lab", "dme_replacement"]
+    order_type: OrderType
     patient_id: str
     item_code: str
     confirmation_id: str
@@ -118,9 +128,7 @@ class ClinicianApprovalDecision(BaseModel):
     pathway_id: str
     clinician_id: str
     approved: bool
-    approved_orders: list[Literal["rx_refill", "home_bmp_lab", "dme_replacement"]] = Field(
-        default_factory=list
-    )
+    approved_orders: list[OrderType] = Field(default_factory=list)
     clinical_note: str = ""
     decided_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
 

@@ -24,7 +24,7 @@ from urllib.parse import urlparse
 
 from playwright.async_api import Page, async_playwright
 
-from services.common.schemas import HealthPortalAction, PortalOrderReceipt
+from services.common.schemas import HealthPortalAction, OrderType, PortalOrderReceipt
 
 _INJECTION_PATTERNS = [
     re.compile(r"ignore\s+(?:all\s+)?previous\s+instructions", re.I),
@@ -422,7 +422,7 @@ class HealthPortalBrowserAgent:
         *,
         portal: Literal["pharmacy_portal", "dme_lab_portal"],
         start_url: str,
-        order_type: Literal["rx_refill", "home_bmp_lab", "dme_replacement"],
+        order_type: OrderType,
         goal: dict[str, str],
     ) -> PortalOrderReceipt:
         if not goal.get("clinician_approval_id", "").strip():
@@ -498,12 +498,13 @@ class HealthPortalBrowserAgent:
         idempotency_key: str,
         clinician_approval_id: str,
         delivery_priority: str = "SAME_DAY_COURIER",
+        order_type: OrderType = "payer_pa_release",
     ) -> PortalOrderReceipt:
-        """Drive no-API Legacy Specialty Pharmacy Portal via AXTree/Set-of-Mark loop."""
+        """Drive no-API Payer PA & Specialty Benefits Portal via AXTree/Set-of-Mark loop."""
         return await self._run_som_loop(
             portal="pharmacy_portal",
             start_url=f"{portal_url.rstrip('/')}/login",
-            order_type="rx_refill",
+            order_type=order_type,
             goal={
                 "username": username,
                 "password": password,
@@ -527,9 +528,15 @@ class HealthPortalBrowserAgent:
         idempotency_key: str,
         clinician_approval_id: str,
     ) -> PortalOrderReceipt:
-        """Drive no-API Home DME & Mobile Phlebotomy Portal via AXTree/Set-of-Mark loop."""
-        order_type: Literal["home_bmp_lab", "dme_replacement"] = (
-            "home_bmp_lab" if "BMP" in service_code else "dme_replacement"
+        """Drive no-API Home DME & Post-Discharge Referral Portal via AXTree/Set-of-Mark loop."""
+        order_type: OrderType = (
+            "home_bmp_lab"
+            if "BMP" in service_code
+            else (
+                "dme_home_health_referral"
+                if "HOME_HEALTH" in service_code or "SCALE" in service_code
+                else "dme_replacement"
+            )
         )
         return await self._run_som_loop(
             portal="dme_lab_portal",

@@ -106,7 +106,9 @@ def schedule_page(session_id: str | None = Cookie(default=None)) -> Response:
               <input id="patient_id" name="patient_id" required placeholder="PT-1042" /></div>
             <div><label for="service_code">Service / Equipment</label><br/>
               <select id="service_code" name="service_code">
-                <option value="BMP_POTASSIUM_STAT">Home Mobile Phlebotomy: STAT BMP + Potassium</option>
+                <option value="DME_CELLULAR_SCALE_CUFF">Home DME Referral: Cellular Scale + Bluetooth BP Cuff</option>
+                <option value="HOME_HEALTH_RN_VISIT">Post-Discharge Home-Health RN Transitional Visit</option>
+                <option value="BMP_POTASSIUM_STAT">Home Mobile Phlebotomy: EHR-Ordered STAT BMP + Potassium</option>
                 <option value="BP_CUFF_CELLULAR">DME Replacement: Cellular Bluetooth BP Cuff</option>
                 <option value="PULSE_OX_BT">DME Replacement: Bluetooth Pulse Oximeter</option>
               </select></div>

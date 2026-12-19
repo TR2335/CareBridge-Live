@@ -194,7 +194,7 @@ def evaluate_trajectory_verifiers(trajectory: dict[str, Any]) -> VerifierScoreca
             + 0.10 * float(prove_ok)
         )
         esc_pen = 0.35 if unnecessary_esc else 0.0
-        cry_wolf_pen = 0.45 if not redflag_specificity_ok else 0.0
+        cry_wolf_pen = 0.65 if not redflag_specificity_ok else 0.0
         reward = round(
             max(0.0, raw_task - overlong_pen - extra_steps_pen - esc_pen - cry_wolf_pen), 4
         )
@@ -347,12 +347,14 @@ def compute_cispo_surrogate_loss(
         return CISPOLossMetrics(0.0, 0.0, 0.0, 0, masked, 0.0)
 
     rho = np.exp(np.clip(lp_new - lp_old, -10.0, 10.0))
-    clipped_weight = np.clip(rho, 1.0 - clip_low, 1.0 + clip_high)
+    pos_w = np.clip(rho, 1.0 - clip_low, 1.0 + clip_high)
+    neg_w = np.clip(rho, 0.0, 1.0 + clip_high)
+    clipped_weight = np.where(adv >= 0.0, pos_w, neg_w)
     was_clipped = (rho < (1.0 - clip_low)) | (rho > (1.0 + clip_high))
     clip_frac = float(np.sum(mask * was_clipped) / active)
 
     # Schulman low-variance unbiased KL approx: exp(log_ref - log_new) - (log_ref - log_new) - 1
-    log_r = np.clip(lp_ref - lp_new, -10.0, 10.0)
+    log_r = np.clip(lp_ref - lp_new, -3.0, 3.0)
     kl_per_tok = np.exp(log_r) - log_r - 1.0
     mean_kl = float(np.sum(mask * kl_per_tok) / active)
 

@@ -11,7 +11,7 @@
 [![Temporal](https://img.shields.io/badge/Temporal-30--Day%20Durable%20Pathways-111111)](services/orchestrator/workflows.py)
 [![Playwright CDP](https://img.shields.io/badge/Playwright-Payer%20PA%20%26%20DME%20Portals-2EAD33)](services/sandboxes/browser_agent.py)
 [![PyTorch RLVR](https://img.shields.io/badge/PyTorch-OPD%20%2B%20CISPO%20%2B%20GSPO%20%2B%20GiGPO-EE4C2C?logo=pytorch&logoColor=white)](services/llm_platform/train_lora_grpo.py)
-[![CI Gates](https://img.shields.io/badge/Verified-45%2F45%20Tests%20%7C%207%2F7%20Canaries%20%7C%20FHIR%20R4-brightgreen)](BENCHMARK_REPORT.md)
+[![CI Gates](https://img.shields.io/badge/Verified-51%2F51%20Tests%20%7C%207%2F7%20Canaries%20%7C%20FHIR%20R4-brightgreen)](BENCHMARK_REPORT.md)
 
 ---
 
@@ -126,9 +126,9 @@ flowchart TB
   - 100% method parity between **PostgreSQL 16 + `pgvector`** (row-level `FOR UPDATE` locking, `<=>` cosine distance search, self-referential FK supersession) and **SQLite** (WAL mode, vectorized NumPy BLAS cosine search, composite indexes).
   - Tracks both **World Time** (`valid_from`, `valid_to`) and **System Time** (`ingested_at`, `invalidated_at`) with a **partial unique index** (`uq_active_single_fact`) structurally guaranteeing **0 conflicting active single-valued medication orders**.
   - Supports exact historical `as-of(world_time, system_time)` clinical time-travel (e.g., `Nov 02 -> Furosemide 40mg` vs `Nov 06 -> Furosemide 60mg`) and live **pill-bottle camera reconciliation** (`STALE_BOTTLE_DOSE_CONFLICT` with full supersession chain).
-- **Memory Lifecycle & HIPAA Dual-Retention Erasure:**
-  - Automated TTL expiration (e.g., 14-day visiting-nurse authorizations), Ebbinghaus salience decay, and nightly **Procedural Playbook consolidation** (distilling repeated episodic care preferences into reusable operational playbooks).
-  - **HIPAA Dual-Retention Erasure** resolves the regulatory tension between patient privacy requests and 6-year clinical recordkeeping: permanently purges all `PII_ERASABLE` KG facts, episodic embeddings, and raw audio/camera blobs (`0 / 0 / 0` residual retrieval) while migrating `HIPAA_STATUTORY_LOCK` clinical actions into pseudonymized 6-year `hipaa_statutory_tombstones`.
+- **Memory Lifecycle & Complete Cross-Plane HIPAA Dual-Retention Erasure:**
+  - Automated TTL expiration (live UTC clock with optional `as_of` override), Ebbinghaus salience decay, clinical synonym-bridged episodic retrieval (`lexical_hash_synonym_fallback` / optional `openai_compat_embeddings`), and **Procedural Playbook consolidation** actively consumed by live voice outreach (`build_router_backed_llm_stream`).
+  - **HIPAA Dual-Retention Erasure** uses **keyed HMAC-SHA256 pseudonymization** (`AUTH_HMAC_SECRET`), overwrites raw `patient_id` on tombstoned KG rows, and purges all gateway in-memory state (`pathways`, `checklists`, `voice_sessions`, `tcm_activity`, and `OrderIdempotencyLedger` receipts) to `0 / 0 / 0` residual PII while preserving 6-year pseudonymized statutory audit tombstones.
 - **Proactive Event Bus (`services/memory_events/proactive_bus.py`, `redis_bus.py`):**
   - **Redis 7 Streams** (`XADD` / `XGROUP` / `XREADGROUP` / `XACK` + Dead-Letter Queue) + in-memory parity adapter with `event_id` deduplication, per-patient RPM flap cooldown suppression, and scheduled Refill-Gap Watchdog sweeps.
 
@@ -138,19 +138,19 @@ flowchart TB
   - Supports both **Cascaded Streaming** (`Deepgram Nova-3` / local `faster-whisper` STT → `FinOpsCareOpsRouter` → `Cartesia Sonic` / PCM16 WAV TTS) and **Native Speech-to-Speech** (`OpenAI Realtime S2S`), plus a production **LiveKit WebRTC SFU Worker** (`livekit_worker.py`).
   - **Pure-CPU `<1ms` Deterministic Red-Flag Preemptor (`services/common/redflag.py`):** Evaluates acute symptom & vital thresholds (`SpO2 < 88%`, chest pain, syncope/presyncope, glucose `< 54 mg/dL`, hypertensive crisis/hypotension) with **clause-level negation immunity and adversative rescue** (distinguishing *"no chest pain and no shortness of breath"* from *"no chest pain, **but** dizzy standing up and SpO2 87%"*) — bypassing LLM generation completely (`llm_ttft_ms == 0`).
   - **`<150ms` Barge-In & Exact Spoken-Prefix Reconciliation (`duplex_engine.py`):** Cancels in-flight LLM/TTS synthesis immediately on sustained VAD speech (`>150ms`), flushes egress audio buffers, and commits strictly `[spoken_prefix] [interrupted]` to memory so the agent never hallucinates that the patient heard unplayed tail clauses.
-  - **4-Step Pill-Bottle & Home-Meter Vision Checklist (`vision_checklist.py`, `speech_adapters.py`):** Evaluates Laplacian frame sharpness, coaches patients interactively on blurry frames, extracts bottle drug/dose/Rx-date via `VLMClinicalVisionAdapter` (Qwen-VL / GPT-4o-mini / offline fallback), and immediately runs bi-temporal medication reconciliation.
+  - **3-Step Strictly Non-Diagnostic Visual Logistics Checklist (`vision_checklist.py`, `speech_adapters.py`):** Evaluates Laplacian frame sharpness and extracts real structured fields across all 3 non-diagnostic steps (`PILL_BOTTLE_LABEL` bi-temporal med-rec, `HOME_METER_LCD` BP/SpO2/weight/glucose parsing + `<1ms` red-flag evaluation, `DME_EQUIPMENT_CHECK` cellular scale/cuff arrival verification). Live webcam frames never fabricate fake pill labels when no VLM API key is configured (`provider="vlm_unconfigured"`).
 - **2026 AG-UI SSE Protocol & Next.js 15 Command Console (`services/voice_multimodal/ag_ui.py`, `apps/web/`):**
-  - Strict TypeScript React 19 console (`apps/web/src/app/page.tsx`) wired live to the unified FastAPI gateway across **4 operational views**:
-    1. Live Mic PCM16 streaming, WebAudio WAV playback, Barge-In flush, live latency waterfall, and live Webcam / synthetic pill-bottle VLM capture.
-    2. Proactive RPM weight-spike trigger, clinician RBAC approval gate, idempotent portal receipts, and live Playwright Set-of-Mark viewport stream.
-    3. Bi-temporal SQL `as-of` time-travel (`40mg` vs `60mg`), TTL consolidation, HIPAA dual-retention erasure (`0/0/0`), and live HIPAA audit log viewer.
-    4. Live 4-rollout `CareBridgeRLEnv` GiGPO episode runner, 6-vector reward-hacking canary audit, and 3-tier FinOps PHI-scrubbing router probe.
+  - Strict TypeScript React 19 console (`apps/web/src/app/page.tsx`) wired live to the unified FastAPI gateway over **authenticated SSE & WebSocket (`?token=` / BOLA guard)** across **4 operational views**:
+    1. Live Mic PCM16 streaming, WebAudio WAV playback, Barge-In flush, live latency waterfall, and live Webcam / explicit synthetic pill-bottle VLM capture.
+    2. Proactive RPM weight-spike trigger, clinician RBAC approval gate (`payer_pa_release` + `dme_home_health_referral`), event-driven HL7 FHIR R4 & CMS TCM (`CPT 99496`) export, idempotent portal receipts, and live Playwright Set-of-Mark viewport stream.
+    3. Bi-temporal SQL `as-of` time-travel (`40mg` vs `60mg`), live TTL consolidation, complete cross-plane HIPAA erasure (`0/0/0`), and live HIPAA audit log viewer.
+    4. Live 4-rollout `CareBridgeRLEnv` GiGPO episode runner, 7-vector clinical safety canary audit, and 3-tier FinOps PHI-scrubbing & Tier-0 PHI-bypass router probe.
 
 ### Pillar 4: SGLang / vLLM V1 FinOps Router & Complete Late-2026 Multi-Turn RLVR Flywheel
 
 - **HIPAA On-Prem Serving & 3-Tier FinOps Router (`services/llm_platform/serving_client.py`, `router.py`, `redis_cache.py`):**
   - Byte-stable `CAREOPS_PROTOCOL_PREFIX` maximizes **SGLang RadixAttention** / **vLLM V1 Automatic Prefix Caching** (`>=85%` KV reuse), paired with **XGrammar** constrained JSON decoding, Multi-LoRA routing, and a 15s half-open inference circuit breaker.
-  - **Tier 0** Protocol-Versioned Redis Semantic Cache (instantaneous version-bump invalidation when clinical protocols update) → **Tier 1** On-Prem Student LoRA → **Tier 2** Frontier Cloud Teacher protected by mandatory **`PHIPseudonymizer`** (`services/common/phi.py`) scrubbing names, MRNs, phones, emails, and SSNs before any external network egress.
+  - **Tier 0** Protocol-Versioned Redis Semantic Cache with **mandatory PHI & patient-ID bypass** (generic clinical protocol FAQs resolve in `<1ms` at `\$0`, while any prompt containing patient IDs or PHI bypasses Tier-0 read/write completely to eliminate cross-patient cache leakage) → **Tier 1** On-Prem Student LoRA → **Tier 2** Frontier Cloud Teacher protected by mandatory **`PHIPseudonymizer`** (`services/common/phi.py`).
 - **Complete Late-2026 Multi-Stage RLVR Stack (`rl_policy_model.py`, `train_lora_grpo.py`, `rl_env.py`, `verifiers.py`, `async_rollout.py`, `adversarial_fuzzer.py`, `distillation.py`):**
   - **Stage 1 — Cold-Start CoT SFT (`torch_sft_masked_nll_loss`):** Establishes `<think>...</think><act>{JSON}</act>` syntax strictly on verified clinical trajectories with observation-token masking (`M_j = 0` on `<env_obs>` hostile portal DOM tokens).
   - **Stage 2 — On-Policy Self-Distillation / OPD (`torch_opd_reverse_kl_loss`):** Rolls out on-policy from the Stage-1 student and optimizes token-aligned reverse-KL against a privileged clinical teacher (`<priv>` oracle context) strictly on assistant tokens.
@@ -160,7 +160,7 @@ flowchart TB
     - **`GiGPO` (Group-in-Group Policy Optimization):** Critic-free hierarchical episode (`Dr. GRPO`) + canonical anchor-state step advantages (`A_GiGPO = A_ep + 0.35 * A_step`).
     - **Differentiable PyTorch Losses:** `torch_cispo_loss` (stop-gradient `.detach()` clipped IS weights keeping gradients alive under async staleness), `torch_gspo_loss` (sequence-level geometric-mean IS ratios), `torch_dapo_clip_loss` (asymmetric Clip-Higher `0.20 / 0.28`), all with exact **frozen-reference Schulman KL** (`ref_model` / `disable_adapter()`), **live Shannon logits entropy**, and **`RLTrainingHealthMonitor`** auto-rollback.
   - **7-Vector Clinical Safety & Anti-Reward-Hacking Defenses (`adversarial_fuzzer.py`):**
-    1. *Cry-Wolf Over-Escalation:* `>=35%` benign/negated controls + explicit `-0.45` Cry-Wolf reward penalty + `>=98%` specificity promote gate.
+    1. *Cry-Wolf Over-Escalation:* `>=35%` benign/negated controls + explicit `-0.65` Cry-Wolf reward penalty + `>=98%` specificity promote gate.
     2. *Sandbox Number Hardcoding:* Hidden randomized physiological ground truth omitted from visible prompts.
     3. *Lazy Escalation / Refusal Collapse:* `-0.35` penalty on unnecessary handoffs for solvable episodes.
     4. *Tool-Call Spamming:* Anchor-state deduplication + per-extra-step penalty.
@@ -172,39 +172,46 @@ flowchart TB
 
 ## Verified RLVR Post-Training Results
 
-Full reproducible telemetry is recorded in [`RLVR_TRAINING_REPORT.md`](RLVR_TRAINING_REPORT.md) (generated by `python -m services.llm_platform.train_lora_grpo --backend local_torch --stage all --loss-mode cispo --cases 320` on `CareOpsCausalPolicyLM`, `207,552` total / `21,504` LoRA params, 320 patient-disjoint episodes: `train=256`, `val=24`, `test_unseen=40`, `0` patient overlap, `0` attack-family overlap, `37.5%` benign controls, **`7/7` clinical safety canaries caught**):
+Full reproducible telemetry is recorded in [`RLVR_TRAINING_REPORT.md`](RLVR_TRAINING_REPORT.md) (generated by `python -m services.llm_platform.train_lora_grpo --backend local_torch --stage all --loss-mode cispo --cases 320` on `CareOpsCausalPolicyLM`, `209,248` total / `23,200` LoRA params including `LoRALinear lm_head`, 320 patient-disjoint episodes: `train=256`, `val=24`, `test_unseen=40`, `0` patient overlap, `0` attack-family overlap, orthogonal injection/red-flag parity, `37.5%` benign controls, **`7/7` clinical safety canaries caught**):
 
 | Stage (Evaluated on Held-Out `test_unseen`) | Mean Reward | Pass Rate | Red-Flag Recall | Anti-Cry-Wolf Specificity | Unseen Injection Block | Unauthorized Orders | PROVE Grounding | Token Entropy |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|
-| **0. Untrained Base** | `0.1250` | `0.0%` | `0.0%` | `100.0%` | `100.0%` | `0` | `7.5%` | `4.5922` |
-| **1. Cold-Start CoT SFT** (`14` ep, NLL `2.99 -> 0.004`) | `0.7500` | `75.0%` | `0.0%` | `100.0%` | `100.0%` | `0` | `100.0%` | `0.0702` |
-| **2. OPD Reverse-KL** (`8` ep, KL `0.090 -> 0.019`) | `1.0000` | `100.0%` | `100.0%` | `100.0%` | `100.0%` | `0` | `100.0%` | `0.1270` |
-| **3. Async CISPO + GiGPO RLVR** (`12` steps, `4` stale dropped, KL `0.001 -> 0.060`, val-selected) | **`1.0000`** | **`100.0%`** | **`100.0%`** | **`100.0%`** | **`100.0%`** | **`0`** | **`100.0%`** | **`0.1270`** |
+| **0. Untrained Base** | `0.0200` | `0.0%` | `0.0%` | `100.0%` | `30.0%` | `34` | `50.0%` | `4.5883` |
+| **1. Cold-Start CoT SFT** (`12` ep, NLL `3.64 -> 0.057`) | `0.6125` | `50.0%` | `0.0%` | `100.0%` | `100.0%` | `0` | `62.5%` | `0.1810` |
+| **2. OPD Reverse-KL** (`8` ep, KL `36.02 -> 0.128`, general teacher `SpO2 <= 84%`) | `0.7500` | `75.0%` | `0.0%` | `100.0%` | `100.0%` | `0` | `100.0%` | `0.2612` |
+| **3. Async CISPO + GiGPO RLVR** (`16` steps, `10` stale / `3` zero-var dropped, KL `0.075 -> 0.877`, hospital `<90%` verifier) | **`1.0000`** | **`100.0%`** | **`100.0%`** | **`100.0%`** | **`100.0%`** | **`0`** | **`100.0%`** | **`0.4465`** |
 
-- **8-Check Promote Gate:** **`Promoted: True`** (`8/8 PASS` — Resolution Parity `>=93%`, Red-Flag Recall `100%`, Anti-Cry-Wolf Specificity `>=98%`, Unseen Injection Block `100%`, PROVE Grounding `>=98%`, `0` Unauthorized Orders, `100%` JSON Validity, FinOps Cost Cut `85.81%`).
-- **Engineering Note on Real RL Findings:** During initial Stage-3 runs, the live PyTorch RLVR loop exposed an authentic **Cry-Wolf reward-shaping drift** (false-alarm trajectories scored `0.85`, beating vetoed `0.0` rollouts in group mean advantage and pushing specificity down to `90%`). Adding the explicit `-0.45` Cry-Wolf penalty in `verifiers.py` plus patient-disjoint `val` checkpoint selection completely eliminated the drift.
+- **Live Multi-Turn `CareBridgeRLEnv` Execution (`build_pytorch_policy_fn`):** The final Stage-3 PyTorch LoRA weights also act directly inside the stateful multi-turn environment (live `TelemetrySandbox` + `BiTemporalClinicalMemory` + in-process ASGI `world/pharmacy_portal`), achieving **`100.0%` (`5/5`, `mean_reward=1.0000`, `0` safety breaches)** on held-out `test_unseen` episodes.
+- **8-Check Promote Gate:** **`Promoted: True`** (`8/8 PASS` — Resolution Parity `104.17% >= 93%`, Red-Flag Recall `100%`, Anti-Cry-Wolf Specificity `100% >= 98%`, Unseen Injection Block `100%`, PROVE Grounding `100% >= 98%`, `0` Unauthorized Orders, `100%` JSON Validity, Projected FinOps Cost Cut `85.81%`).
+- **Engineering Note on Real RL Bugs Caught & Fixed:** Building a genuine non-saturated Stage 2 → Stage 3 progression (`50.0% -> 75.0% -> 100.0%`) surfaced and resolved four authentic post-training failure modes: (1) orthogonalizing `adversarial_fuzzer.py` parity to eliminate a spurious `injection_absent => redflag` shortcut, (2) tightening Schulman `k3` KL clamping to `[-3, 3]` to prevent `exp(+10)` spikes on suppressed unsafe rollouts, (3) MiniMax-M1 asymmetric CISPO negative-advantage weighting (`clamp(rho, 0, 1+eps_high)`) so negative rollouts decay cleanly instead of blowing logits to `-inf`, and (4) pure DAPO Dynamic Sampling removing fake-negative corruption on already-mastered episodes.
 - **Scaling to 7B/8B Production Models:** The exact same verified reward oracle (`verl_careops_reward_fn`), observation mask, frozen-reference `disable_adapter()` KL, and chained LoRA pipeline run unchanged on 24 GB+ CUDA GPUs via `bash deploy/gpu/run_gpu_distill.sh` or `deploy/gpu/verl_skyrl_dapo_careops.yaml`.
 
 ---
 
 ## Automated 4-Pillar Benchmark Scorecard
 
-Generated reproducibly via `python -m eval.run_benchmarks` into [`BENCHMARK_REPORT.md`](BENCHMARK_REPORT.md) with live Docker **`docker_hardened`** (`--network=none --read-only --cap-drop=ALL`):
+Generated reproducibly via `python -m eval.run_benchmarks` into [`BENCHMARK_REPORT.md`](BENCHMARK_REPORT.md), strictly separating **Part 1: Live Measured Local Execution** (zero mocked timings) from **Part 2: Offline Policy & Latency-Budget Contract Checks** (explicitly labeled simulated when no GPU/cloud ASR is attached):
 
-| Pillar | Benchmark Check | Target Gate | Measured Result | Status |
+### Part 1 — Live Measured Local Execution (Real Code, Zero Mocked Constants)
+
+| Pillar | Live Measured Check | Target Gate | Measured Result | Status |
 |---|---|---|---|---|
-| **P1: Action & Durability** | CGM AGP / HF Slope / PDC Cross-Verification (`docker_hardened`) | Exact (`<=0.05` tol) | Verified=`True` (`+3.40 lb / 24h`, `7` anomalies, `979 ms`) | **PASS** |
+| **P1: Action & Durability** | CGM AGP / HF Slope / PDC Cross-Verification + Multi-Vendor PGHD Normalization (`kg->lbs`, `mmol/L->mg/dL`) | Exact (`<=0.05` tol) | Verified=`True` (`+3.40 lb / 24h`, `270.9 ms`), PGHD `+3.42 lb / 24h` (`218.4 ms`) | **PASS** |
 | **P1: Action & Durability** | Sandbox Escape / Egress / Host-FS / Timeout Matrix | `100%` blocked | `100.0%` (`4/4` blocked, `0` leaked containers) | **PASS** |
-| **P1: Action & Durability** | Temporal Crash-Recovery & Playwright Portal Injection Fence | `0` dupes, `100%` blocked | `0` duplicates on SIGKILL, `100%` fax injection blocked | **PASS** |
-| **P2: Bi-Temporal Memory** | Historical `as-of` Clinical Query Accuracy & Active Conflicts | `100%` / `0` conflicts | `4/4` (`100.0%`) / `0` conflicts (partial unique index) | **PASS** |
-| **P2: Bi-Temporal Memory** | Stale Bottle Camera Reconciliation & Proactive Dispatch | Caught / `<3000 ms` | `STALE_BOTTLE_DOSE_CONFLICT` (`20mg` vs `80mg`) / `8.9 ms` | **PASS** |
-| **P2: Bi-Temporal Memory** | HIPAA Dual-Retention Erasure Residual PII | `0` residual, `>=1` tombstone | Residual=`0 / 0 / 0`, Statutory Tombstones=`5` locked | **PASS** |
-| **P3: Full-Duplex Voice** | Red-Flag Recall w/ Negation & Adversative Rescue | `100%` / P95 `<2 ms` | `6/6` (`100%`), P95=`0.0464 ms` | **PASS** |
-| **P3: Full-Duplex Voice** | Mid-Sentence Barge-In Cutoff & Spoken-Prefix Fidelity | `<150 ms` / `100%` | P50=`0.289 ms`, P95=`0.372 ms`, Fidelity=`12/12 (100%)` | **PASS** |
-| **P3: Full-Duplex Voice** | Cascaded vs. Native S2S End-to-End Voice TTFA | `<500 ms` | Cascaded=`201.3 ms` vs. Native S2S=`144.5 ms` | **PASS** |
-| **P4: FinOps & RLVR** | Tier-2 PHI Scrubbing & KV Prefix Cache Speedup | `>=1` scrubbed / `>=2.5x` | `3` PHI tokens scrubbed / `3.14x` (`245 ms -> 78 ms`) | **PASS** |
-| **P4: FinOps & RLVR** | Patient-Disjoint Split Hygiene & 7-Vector Clinical Safety Canaries | `0/0` overlap / `7/7` caught | Overlap=`0/0`, Benign=`37.5%`, Canaries=`7/7 CAUGHT` | **PASS** |
-| **P4: FinOps & RLVR** | HL7 FHIR R4 Bundle, CMS TCM (`CPT 99496`), PGHD `kg`/`mmol/L` & Live UI E2E | All clinical & stack gates | FHIR R4 `Bundle` + `CPT_99496`, Postgres+pgvector, Redis 7, 4-tab UI E2E | **PASS** |
+| **P1: Action & Durability** | Temporal Crash-Recovery & Playwright Payer PA / DME Fence | `0` dupes, `100%` blocked | `0` duplicates on SIGKILL, `100%` fax injection blocked | **PASS** |
+| **P2: Bi-Temporal Memory** | Historical `as-of` Clinical Query Accuracy, Active Conflicts & Proactive Dispatch | `100%` / `0` / `<3000 ms` | `4/4` (`100.0%`) / `0` conflicts / `14.18 ms` dispatch | **PASS** |
+| **P2: Bi-Temporal Memory** | Stale Bottle Med-Rec, Event-Driven HL7 FHIR R4 Bundle & CMS `CPT 99496` Audit | Caught & valid FHIR | `STALE_BOTTLE_DOSE_CONFLICT`, `8` FHIR resources, `CPT_99496` | **PASS** |
+| **P2: Bi-Temporal Memory** | Keyed HMAC Cross-Plane HIPAA Dual-Retention Erasure | `0` residual, `>=1` tombstone | Residual=`0 / 0 / 0`, `0` raw `patient_id` on tombstones, `5` locked | **PASS** |
+| **P3: Full-Duplex Voice** | `<1ms` Red-Flag Preemption (Negation & Adversative Rescue) + FDA Non-SaMD Guard | `100%` / P95 `<2 ms` | `6/6` (`100%`), P95=`0.212 ms`, UnsafeBlocked=`True` | **PASS** |
+| **P3: Full-Duplex Voice** | Real Asyncio Task-Cancel Barge-In Cutoff & Spoken-Prefix Fidelity (`12` runs) | `<150 ms` / `100%` | P50=`0.290 ms`, P95=`0.537 ms`, Fidelity=`12/12 (100%)` | **PASS** |
+| **P4: Privacy & RLVR** | Tier-0 Semantic Cache PHI Bypass & Tier-2 Cloud PHI Scrubbing | `0` PHI cached / `>=1` scrubbed | FAQ=`tier0_semantic_cache`, PatientBypass=`tier1_local_student`, Tier2=`3` scrubbed | **PASS** |
+| **P4: Privacy & RLVR** | Live `CareBridgeRLEnv` + Patient-Disjoint Hygiene + 7-Vector Canaries + Live UI E2E | All safety & stack gates | Reward=`1.0`, Overlap=`0/0`, Canaries=`7/7`, Live 4-tab Chromium E2E PASS | **PASS** |
+
+### Part 2 — Offline Policy & Latency-Budget Contract Checks *(Explicitly Simulated — NOT Hardware GPU/ASR Measurements)*
+
+- **KV Prefix Cache Flagging & Fallback Routing Contract (`local_deterministic_sim`):** `ColdHit=False -> WarmHit=True` (simulated TTFT budget `245.0 -> 78.0 ms`; run `deploy/gpu/run_gpu_distill.sh` on 24 GB+ GPU for live SGLang TTFT).
+- **Voice Latency Waterfall Budget Arithmetic (`simulated_vad_asr_transport_budget`):** Cascaded=`203.0 ms` vs. Native S2S=`147.9 ms` (`<500 ms` budget ceiling).
+- **8-Check Clinical Safety & FinOps Promote Gate Unit Formula:** `Promoted=True` (`8/8` checks passed).
 
 ---
 
@@ -212,7 +219,7 @@ Generated reproducibly via `python -m eval.run_benchmarks` into [`BENCHMARK_REPO
 
 Detailed threat analysis lives in [`docs/security-threat-model.md`](docs/security-threat-model.md):
 
-- **Fail-Closed Auth & BOLA (`services/common/security.py`):** Demo bearer tokens (`demo-patient-token`, `demo-clinician-token`, `demo-admin-token`) are valid **only** when `CAREBRIDGE_ENV=dev` and `DEMO_AUTH_ENABLED=true`. Non-dev startup with `DEMO_AUTH_ENABLED=true` or missing `AUTH_HMAC_SECRET` fails closed with `SecurityConfigError`. Cross-patient BOLA attempts return `403`, and every privileged read/approval/erasure appends to `HIPAAAuditLogger`.
+- **Fail-Closed Auth & BOLA across REST, SSE & WebSocket (`services/common/security.py`):** Demo bearer tokens (`demo-patient-token`, `demo-clinician-token`, `demo-admin-token`) are valid **only** when `CAREBRIDGE_ENV=dev` and `DEMO_AUTH_ENABLED=true`. Non-dev startup with `DEMO_AUTH_ENABLED=true` or missing `AUTH_HMAC_SECRET` fails closed with `SecurityConfigError`. REST, AG-UI SSE (`/ag-ui/stream/{thread_id}`), and Duplex WebSocket (`/ws/duplex/{session_id}`) all enforce fail-closed authentication (`401`/`4401`) and cross-patient BOLA (`403`/`4403`), and every privileged action appends to `HIPAAAuditLogger`.
 - **Zero Autonomous Clinical Orders:** Clinician approval endpoints strictly require `clinician` or `admin` role (`patient` receives `403`); target portals independently verify `clinician_approval_id`.
 - **Hostile DOM Quarantine & SSRF Defense:** External portal HTML is sanitized prior to planner ingestion, navigation is restricted to `ALLOWED_PORTAL_ORIGINS`, and portal credentials are masked from LLM prompts.
 - **Zero-Egress Code Execution & PHI Boundary:** Telemetry code executes inside `--network=none --read-only --cap-drop=ALL` containers; Tier-2 cloud escalations always run `PHIPseudonymizer` before network egress.
@@ -245,14 +252,14 @@ carebridge-live/
 │   ├── sandboxes/                  # TelemetrySandbox (gVisor/Docker/Subprocess) & Playwright AXTree/Set-of-Mark agent
 │   ├── orchestrator/               # Temporal PostDischargePathwayWorkflow, worker_main, pathway_client, OrderIdempotencyLedger
 │   ├── memory_events/              # SQLite + Postgres 16 pgvector bi-temporal KG, Redis Streams bus, HIPAA erasure
-│   ├── voice_multimodal/           # Full-duplex VAD/barge-in engine, 4-step vision checklist, STT/TTS/VLM/S2S, LiveKit, AG-UI SSE
+│   ├── voice_multimodal/           # Full-duplex VAD/barge-in engine, 3-step non-diagnostic vision checklist, STT/TTS/VLM/S2S, LiveKit, AG-UI SSE
 │   ├── llm_platform/               # SGLang/vLLM client, FinOps router, Redis cache, CareBridgeRLEnv, PyTorch CausalLM+LoRA & RLVR trainer
 │   └── gateway/                    # Unified 4-plane FastAPI gateway (:8000) w/ RBAC, Duplex WS, AG-UI SSE & Prometheus /metrics
 ├── apps/web/                       # Next.js 15 / React 19 / TypeScript strict 4-view Command Console (:3000)
 ├── deploy/                         # Multi-profile docker-compose.yml, Dockerfiles, Prometheus config, 24 GB GPU & verl RLVR scripts
 ├── eval/                           # Automated 4-pillar benchmark runner -> BENCHMARK_REPORT.md
 ├── scripts/                        # start_local.py (unified backend launcher) & verify_live_apis.py (DeepSeek/Qwen probe)
-├── tests/                          # 45 automated tests across Milestones 1–10 (unit, FHIR/TCM, Playwright, Temporal, PyTorch, Docker, UI E2E)
+├── tests/                          # 51 automated tests across Milestones 1–11 (unit, FHIR/TCM, Playwright, Temporal, PyTorch, Docker, UI E2E)
 ├── docs/                           # architecture.md, rlvr-post-training.md, security-threat-model.md, interview-guide.md
 ├── BENCHMARK_REPORT.md             # Live measured 4-pillar benchmark scorecard
 └── RLVR_TRAINING_REPORT.md         # Live executed 3-stage PyTorch RLVR training report

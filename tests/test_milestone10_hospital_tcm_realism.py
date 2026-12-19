@@ -193,10 +193,34 @@ def test_cms_tcm_rpm_compliance_and_fhir_r4_bundle_and_gateway_rbac(tmp_path: Pa
         ).status_code
         == 403
     )
-    r_fhir = client.get(
-        "/api/fhir/Bundle/PT-1042",
-        headers={"Authorization": "Bearer demo-clinician-token"},
+    clinician_hdr = {"Authorization": "Bearer demo-clinician-token"}
+    # Before real clinical outreach / med-rec, CMS TCM billing MUST honestly be INELIGIBLE
+    r_before = client.get("/api/fhir/Bundle/PT-1042", headers=clinician_hdr)
+    assert r_before.status_code == 200
+    assert r_before.json()["cms_tcm_audit"]["eligible_tcm_cpt"] == "INELIGIBLE"
+
+    # Perform real outreach (WS turn), bottle med-rec check, and proactive RPM pathway
+    with client.websocket_connect("/ws/duplex/PT-1042-session?token=demo-clinician-token") as ws:
+        ws.send_json({"type": "user_turn", "text": "Checking in after discharge."})
+        assert ws.receive_json()["type"] == "assistant_turn"
+    assert (
+        client.post(
+            "/api/vision/check-bottle",
+            json={"patient_id": "PT-1042", "demo_synthetic": True},
+            headers=clinician_hdr,
+        ).status_code
+        == 200
     )
+    assert (
+        client.post(
+            "/api/pathways/trigger-proactive",
+            params={"patient_id": "PT-1042"},
+            headers=clinician_hdr,
+        ).status_code
+        == 200
+    )
+
+    r_fhir = client.get("/api/fhir/Bundle/PT-1042", headers=clinician_hdr)
     assert r_fhir.status_code == 200
     assert r_fhir.json()["cms_tcm_audit"]["eligible_tcm_cpt"] == "CPT_99496"
     assert r_fhir.json()["fhir_r4_bundle"]["resourceType"] == "Bundle"

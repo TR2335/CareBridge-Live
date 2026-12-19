@@ -190,7 +190,7 @@ def patient_profile(patient_id: str, session_id: str | None = Cookie(default=Non
               <h3>{rx["drug"]} ({rx["rx_id"]})</h3>
               <p>Status: <strong>{rx["status"]}</strong> | Refills left: {rx["refills_remaining"]} | Days supply left: {rx["days_supply_remaining"]}</p>
               <div class="note"><strong>Pharmacist Note:</strong> {rx["pharmacist_note"]}</div>
-              <form method="post" action="/refill/submit">
+              <form method="post" action="/pa/submit">
                 <input type="hidden" name="patient_id" value="{patient_id}" />
                 <input type="hidden" name="rx_id" value="{rx["rx_id"]}" />
                 <input type="hidden" name="drug" value="{rx["drug"]}" />
@@ -221,6 +221,7 @@ def patient_profile(patient_id: str, session_id: str | None = Cookie(default=Non
     )
 
 
+@app.post("/pa/submit")
 @app.post("/refill/submit")
 def submit_refill(
     session_id: str | None = Cookie(default=None),

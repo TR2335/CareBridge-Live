@@ -237,9 +237,12 @@ export default function CareBridgeConsole() {
         }
       },
       setAguiStatus,
+      roleToken,
     );
 
-    const wsUrl = gatewayUrl.replace(/^http/, "ws") + "/ws/duplex/PT-1042-session";
+    const wsUrl =
+      gatewayUrl.replace(/^http/, "ws") +
+      `/ws/duplex/PT-1042-session?token=${encodeURIComponent(roleToken)}`;
     const ws = new WebSocket(wsUrl);
     wsRef.current = ws;
     ws.onopen = () => setWsConnected(true);
@@ -293,7 +296,7 @@ export default function CareBridgeConsole() {
       micStreamRef.current?.getTracks().forEach((t) => t.stop());
       camStreamRef.current?.getTracks().forEach((t) => t.stop());
     };
-  }, [gatewayUrl]);
+  }, [gatewayUrl, roleToken]);
 
   const callJson = async <T,>(label: string, path: string, init?: RequestInit): Promise<T | null> => {
     setBusy(label);
@@ -400,6 +403,7 @@ export default function CareBridgeConsole() {
         patient_id: "PT-1042",
         step: "PILL_BOTTLE_LABEL",
         image_b64: imageB64,
+        demo_synthetic: !useLiveWebcam,
       }),
     });
     if (data) {
@@ -454,7 +458,7 @@ export default function CareBridgeConsole() {
         body: JSON.stringify({
           clinician_id: "DR-KIM-441",
           approved: true,
-          approved_orders: ["rx_refill", "home_bmp_lab"],
+          approved_orders: ["payer_pa_release", "dme_home_health_referral"],
         }),
       },
     );

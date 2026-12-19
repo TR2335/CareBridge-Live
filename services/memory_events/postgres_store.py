@@ -7,7 +7,6 @@ local tests run identically on SQLite.
 
 from __future__ import annotations
 
-import hashlib
 import json
 import uuid
 from datetime import UTC, datetime, timedelta
@@ -21,7 +20,9 @@ from services.memory_events.bitemporal_kg import (
     ConsolidationReport,
     HIPAAErasureReceipt,
     UpsertResult,
+    compute_hipaa_pseudonym,
     embed_clinical_text,
+    synthesize_procedural_playbook,
 )
 
 _SCHEMA_SQL_PATH = Path(__file__).with_name("postgres_schema.sql")
@@ -258,19 +259,16 @@ class PostgresBiTemporalMemory:
         self, patient_id: str, *, reason: str = "patient_privacy_revocation"
     ) -> HIPAAErasureReceipt:
         now = datetime.now(UTC)
-        pseudonym = (
-            "HIPAA-PSEUDO-"
-            + hashlib.sha256(f"hipaa-statutory:{patient_id}".encode()).hexdigest()[:12].upper()
-        )
+        pseudonym = compute_hipaa_pseudonym(patient_id)
         retention_until = now + timedelta(days=365 * 6)
         with self._connect() as conn:
             conn.execute(
                 """
                 UPDATE policy_med_kg_edges
-                SET tombstoned_at = %s, object_json = '{"redacted": true}'::jsonb
+                SET patient_id = %s, tombstoned_at = %s, object_json = '{"redacted": true}'::jsonb
                 WHERE patient_id = %s AND retention_class = 'HIPAA_STATUTORY_LOCK'
                 """,
-                (now, patient_id),
+                (pseudonym, now, patient_id),
             )
             purged_kg = conn.execute(
                 "DELETE FROM policy_med_kg_edges WHERE patient_id = %s AND retention_class = 'PII_ERASABLE'",
@@ -402,9 +400,7 @@ class PostgresBiTemporalMemory:
 
             for (pid, cat), texts in grouped.items():
                 if len(texts) >= 2:
-                    summary = (
-                        f"Consolidated {cat} playbook ({len(texts)} episodes): {texts[-1][:180]}"
-                    )
+                    summary = synthesize_procedural_playbook(cat, texts)
                     conn.execute(
                         """
                         INSERT INTO procedural_playbooks (

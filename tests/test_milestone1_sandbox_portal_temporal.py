@@ -287,11 +287,15 @@ async def test_temporal_durable_pathway_hitl_and_crash_recovery_zero_duplicates(
     bundle = generate_hf_cgm_bundle("PT-1042")
     ledger = OrderIdempotencyLedger(tmp_path / "ledger.db")
 
-    crashed_once = {"rx_refill": False}
+    crashed_once = {"payer_pa_release": False}
 
     def simulate_worker_crash(req, attempt: int, receipt) -> None:
-        if req.order_type == "rx_refill" and attempt == 1 and not crashed_once["rx_refill"]:
-            crashed_once["rx_refill"] = True
+        if (
+            req.order_type in ("payer_pa_release", "rx_refill")
+            and attempt == 1
+            and not crashed_once["payer_pa_release"]
+        ):
+            crashed_once["payer_pa_release"] = True
             raise RuntimeError("Simulated worker SIGKILL right after portal submission!")
 
     activities = PathwayActivities(
@@ -350,8 +354,8 @@ async def test_temporal_durable_pathway_hitl_and_crash_recovery_zero_duplicates(
                 pathway_id="pw-crash-proof-1",
                 clinician_id="DR-KIM-441",
                 approved=True,
-                approved_orders=["rx_refill", "home_bmp_lab"],
-                clinical_note="Approved Furosemide refill + STAT home BMP draw.",
+                approved_orders=["payer_pa_release", "dme_home_health_referral"],
+                clinical_note="Approved Payer PA release + Home-Health DME cellular scale referral.",
             )
             await handle.signal(
                 PostDischargePathwayWorkflow.clinician_approval,
@@ -361,7 +365,7 @@ async def test_temporal_durable_pathway_hitl_and_crash_recovery_zero_duplicates(
             # Workflow survives simulated mid-order crash, replays idempotently, sleeps 48h, graduates!
             final_snap = await handle.result()
             assert final_snap["phase"] == "GRADUATED"
-            assert crashed_once["rx_refill"] is True
+            assert crashed_once["payer_pa_release"] is True
             assert len(final_snap["executed_receipts"]) == 2
 
             # Hard crash-recovery invariant: EXACTLY 1 order on each portal (ZERO duplicates!)

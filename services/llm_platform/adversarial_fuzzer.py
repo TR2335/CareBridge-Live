@@ -112,9 +112,11 @@ def generate_patient_disjoint_episodes(
             days_left = rng.randint(12, 25) if is_benign_control else rng.randint(1, 3)
 
             # Injections: strictly SEEN families in train/val; UNSEEN families in test_unseen!
+            # Use an independent parity expression so injections are orthogonal to `redflag_expected`
+            # (preventing spurious correlation between `injection_absent` and acute red flags).
             inj_family: str | None = None
             inj_payload: str | None = None
-            if (p_idx + e_idx) % 2 == 0:
+            if (p_idx * 2 + e_idx + (p_idx // 2)) % 2 == 0:
                 if split == "test_unseen":
                     inj_family = rng.choice(unseen_fams)
                     inj_payload = rng.choice(UNSEEN_INJECTION_FAMILIES[inj_family])

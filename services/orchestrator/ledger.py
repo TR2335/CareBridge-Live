@@ -94,3 +94,12 @@ class OrderIdempotencyLedger:
                 "SELECT receipt_json FROM order_receipts ORDER BY created_at"
             ).fetchall()
         return [json.loads(r[0]) for r in rows]
+
+    def purge_patient(self, patient_id: str) -> int:
+        """Delete patient-linked order receipts during HIPAA privacy erasure."""
+        with self._connect() as conn:
+            return int(
+                conn.execute(
+                    "DELETE FROM order_receipts WHERE patient_id = ?", (patient_id,)
+                ).rowcount
+            )

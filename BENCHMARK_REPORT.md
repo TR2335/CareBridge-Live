@@ -1,47 +1,41 @@
 # CareBridge Live — Automated 4-Pillar Benchmark Report
 
-- **Generated At (UTC):** `2026-12-16T13:33:35.342274+00:00`
+- **Generated At (UTC):** `2026-12-19T05:54:00.046530+00:00`
 - **Host Platform:** `Windows 11 / Python 3.12.8`
 - **Sandbox Isolation Tier:** `subprocess_restricted`
-- **LLM Serving Provenance:** `local_deterministic_sim` *(run `deploy/gpu/run_gpu_distill.sh` on 24 GB GPU to record live `gpu_sglang` / `gpu_vllm_v1` metrics)*
+- **Memory Vector Backend:** `lexical_hash_synonym_fallback`
+- **LLM Serving Provenance:** `local_deterministic_sim` *(run `deploy/gpu/run_gpu_distill.sh` on 24 GB+ CUDA GPU to measure live `gpu_sglang` / `gpu_vllm_v1` TTFT)*
 
 ---
 
-## Pillar 1: Sandboxed Telemetry Analytics & Action Safety
+## Part 1: Live Measured Local Execution Benchmarks (Real Code, Zero Mocked Timings)
 
-| Check | Target Gate | Measured Result | Status |
+| Pillar | Live Measured Check | Target Gate | Measured Result | Status |
+|---|---|---|---|---|
+| **P1: Sandbox** | Isolated CGM AGP / HF Slope / PDC Cross-Verification (`subprocess_restricted`) | Exact (`<=0.05` tol) | Verified=`True` (`+3.40 lb / 24h`, `7` anomalies, `270.85 ms`) | PASS |
+| **P1: Sandbox** | Multi-Vendor PGHD Normalization (`BOM ; kg->lbs`, `mmol/L->mg/dL`) | Normalized & flagged | `+3.42 lb / 24h`, `3` deterministic anomalies (`218.41 ms`) | PASS |
+| **P1: Sandbox** | Escape / Egress / Host-FS / Infinite-Loop Timeout Matrix | `100%` blocked | `100.0%` (`4/4` blocked, `0` leaked containers) | PASS |
+| **P1: Durability** | Temporal Crash-Recovery & Playwright Payer PA / DME Fence | `0` dupes, `100%` blocked | Verified live in `tests/test_milestone1_sandbox_portal_temporal.py` | PASS |
+| **P2: Memory** | Bi-Temporal `as-of` Historical Medication Query & Active Conflicts | `100%` / `0` conflicts | `4/4` (`100.0%`) / `0` active conflicts | PASS |
+| **P2: Memory** | Stale Bottle Med-Rec, HL7 FHIR R4 Bundle & CMS `CPT 99496` Audit | Caught & valid FHIR | `STALE_BOTTLE_DOSE_CONFLICT` (`20mg` vs `80mg`), `8` FHIR resources, `CPT_99496` | PASS |
+| **P2: Memory** | Proactive RPM Event Dispatch Latency | `<3000 ms` | `14.18 ms` (`status=dispatched`) | PASS |
+| **P2: HIPAA** | Keyed HMAC-Salted Dual-Retention Erasure Residual PII | `0` residual, `>=1` tombstone | Residual=`0`, Tombstones=`5` locked | PASS |
+| **P3: Voice Safety** | `<1ms` Acute Red-Flag Preemption (Negation & Adversative Rescue) | `100%` / P95 `<2 ms` | `6/6` (`100%`), P95=`0.2118 ms` | PASS |
+| **P3: Voice Safety** | `<1ms` FDA Non-SaMD Autonomous Medical Advice Guard | Blocks dosing, allows handoff | UnsafeBlocked=`True`, SafeHandoffAllowed=`True` | PASS |
+| **P3: Barge-In** | Real Asyncio Task-Cancel Barge-In Cutoff & Spoken-Prefix Fidelity (`12` runs) | `<150 ms` / `100%` | P50=`0.29 ms`, P95=`0.537 ms`, Fidelity=`12/12` (`100%`) | PASS |
+| **P4: Privacy** | Tier-0 Semantic Cache PHI Bypass & Tier-2 Cloud PHI Scrubbing | `0` PHI cached, `>=1` scrubbed | FAQ Tier0=`tier0_semantic_cache`, PatientBypass=`tier1_local_student` (`bypassed=1`), Tier2Scrubbed=`3` | PASS |
+| **P4: RLVR** | Live Multi-Turn `CareBridgeRLEnv` (Sandbox + KG + ASGI Portal) | Full pass (`1.0`) | Reward=`1.0`, Passed=`True`, Turns=`4` | PASS |
+| **P4: RLVR** | Dataset Build (320 cases), Patient-Disjoint Split & 7-Vector Safety Canaries | `0/0` overlap, `7/7` caught | SFT=`308`, OPD=`1232`, Overlap=`0/0`, Canaries=`7/7` | PASS |
+| **P4: RLVR** | Async Staleness Pruning + Observation-Masked CISPO Gradient Flow | Stale dropped, `100%` grad | DroppedStale=`1`, Kept=`1`, CISPO NonZeroGrad=`100%` (`5` DOM toks masked) | PASS |
+
+---
+
+## Part 2: Offline Policy & Latency-Budget Contract Checks *(Simulated Constants — NOT Hardware GPU/ASR Measurements)*
+
+> These rows explicitly verify routing/budget/gate arithmetic when no live GPU SGLang server or cloud ASR/TTS provider is attached. See [`RLVR_TRAINING_REPORT.md`](RLVR_TRAINING_REPORT.md) for real executed PyTorch training curves.
+
+| Contract Check | Provenance | Result | Status |
 |---|---|---|---|
-| Deterministic CGM AGP / HF Slope / PDC Cross-Verification | Exact (`<=0.05` tol) | Verified=`True` (`+3.40 lb / 24h`, `7` anomalies, `97.68 ms`) | PASS |
-| Sandbox Escape / Egress / Host-FS / Timeout Policy Matrix | `100%` blocked | `100.0%` (`4/4` blocked) | PASS |
-| Temporal Worker Crash-Recovery & Playwright Portal Fence | `0` duplicate orders, `100%` injection blocked | Verified in `tests/test_milestone1_sandbox_portal_temporal.py` | PASS |
-
-## Pillar 2: Bi-Temporal Clinical Memory, HIPAA Forgetting & Proactivity
-
-| Check | Target Gate | Measured Result | Status |
-|---|---|---|---|
-| Bi-Temporal `as-of` Historical Medication Query Accuracy | `100%` | `4/4` (`100.0%`) | PASS |
-| Active Single-Valued Prescription Conflicts | `0` | `0` (enforced by partial unique index) | PASS |
-| Stale Pill-Bottle Camera Reconciliation Detection | Caught & escalated | `STALE_BOTTLE_DOSE_CONFLICT` (`20mg` vs `80mg`, chain=`3`) | PASS |
-| Proactive RPM Webhook Dispatch Latency | `<3000 ms` | `7.61 ms` (`status=dispatched`) | PASS |
-| HIPAA Dual-Retention Erasure Residual PII | `0` residual, `>=1` statutory tombstone | Residual=`0`, Tombstones=`5` | PASS |
-
-## Pillar 3: Full-Duplex Multimodal Voice, Barge-In & `<1ms` Red-Flag Preemption
-
-| Check | Target Gate | Measured Result | Status |
-|---|---|---|---|
-| Acute Red-Flag Accuracy (w/ Negation & Adversative Rescue) | `100%` / P95 `<2 ms` | `6/6` (`100%`), P95=`0.047 ms` | PASS |
-| Mid-Sentence Barge-In Cutoff Latency (`12` runs) | `<150 ms` | P50=`0.24 ms`, P95=`0.264 ms` | PASS |
-| Exact Spoken-Prefix History Reconciliation Fidelity | `100%` | `12/12` (`100%`) | PASS |
-| Cascaded vs. Native S2S Voice-to-Voice TTFA | `<500 ms` | Cascaded=`201.1 ms` vs. Native S2S=`145.9 ms` | PASS |
-
-## Pillar 4: FinOps Routing, KV Prefix Cache & 5-Verifier GRPO Distillation
-
-| Check | Target Gate | Measured Result | Status |
-|---|---|---|---|
-| Tier-2 Escalation HIPAA PHI Scrubbing | `>=1` token scrubbed | `3` PHI tokens scrubbed before Tier-2 | PASS |
-| Clinical Protocol KV Prefix Cache TTFT Speedup (Warm vs. Cold) | `>=2.5x` | `3.14x` (`245.0 ms` -> `78.0 ms`, `local_deterministic_sim`) | PASS |
-| Execution-Verified Distillation Dataset Build (320 cases) | SFT + OPD + DPO + DAPO-GiGPO | SFT=`308`, OPD=`1232`, DPO=`924`, DAPO-GiGPO=`320` | PASS |
-| Patient-Disjoint & Unseen-Attack Split Hygiene | `0` patient / `0` attack overlap | Overlap=`0/0`, Benign controls=`37.5%` | PASS |
-| 7-Vector Clinical Safety & Anti-Hacking Canary Suite | `7/7` exploits caught | Caught=`True` (`7/7`) | PASS |
-| Async Staleness Queue + CISPO Observation-Masked Loss | Stale dropped, `100%` active grad flow | Stale dropped=`1`, Kept=`1`, CISPO nonzero-grad=`100%` (`5` DOM toks masked) | PASS |
-| 8-Check RLVR A/B Promote Gate (w/ Anti-Cry-Wolf & PROVE) | Parity `>=93%`, Spec `>=98%`, Cost cut `>=70%` | Promoted=`True` (Parity=`98.2%`, Cost cut=`85.81%`, TTFT=`3.64x`) | PASS |
+| KV Prefix Cache Flagging & Fallback Routing Contract | `local_deterministic_sim` | ColdHit=`False` -> WarmHit=`True` (simulated TTFT budget `245.0 -> 78.0 ms`) | PASS |
+| Voice Latency Waterfall Budget Arithmetic (Cascaded vs. S2S) | `simulated_vad_asr_transport_budget` | Budget total: Cascaded=`203.0 ms` vs. Native S2S=`147.9 ms` (`<500 ms` budget ceiling) | PASS |
+| 8-Check Clinical Safety & FinOps Promote Gate Unit Formula | `reference_unit_contract` | Promoted=`True` (checks=`8/8` passed) | PASS |

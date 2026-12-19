@@ -59,9 +59,18 @@ flowchart TB
 
 | Subsystem | Zero-Daemon Local / CI (`CAREBRIDGE_BACKEND=local`) | Container / Prod (`CAREBRIDGE_BACKEND=docker\|prod`) |
 |---|---|---|
-| Bi-Temporal KG & Vectors | SQLite (`policy_med_kg_edges`, partial unique index, BLAS cosine) | PostgreSQL 16 + `pgvector` (`FOR UPDATE`, `<=>` cosine distance) |
-| Event Bus & Cache | In-memory `ProactiveEventBus` + `ProtocolVersionedSemanticCache` | `RedisStreamsEventAdapter` (`XGROUP`/`XACK`/DLQ) + `RedisProtocolSemanticCache` |
-| Durable Workflows | Temporal SDK time-skipping + local durable gateway | Temporal Server (`:7233`) + standalone `services.orchestrator.worker_main` |
+| Bi-Temporal KG & Vectors | SQLite (`policy_med_kg_edges`, partial unique index, `lexical_hash_synonym_fallback` BLAS cosine) | PostgreSQL 16 + `pgvector` (`FOR UPDATE`, `<=>` cosine distance, optional `openai_compat_embeddings`) |
+| Event Bus & Cache | In-memory `ProactiveEventBus` + `ProtocolVersionedSemanticCache` (PHI bypass) | `RedisStreamsEventAdapter` (`XGROUP`/`XACK`/DLQ) + `RedisProtocolSemanticCache` (PHI bypass) |
+| Durable Workflows | Temporal SDK time-skipping + local durable gateway (`payer_pa_release`, `dme_home_health_referral`) | Temporal Server (`:7233`) + standalone `services.orchestrator.worker_main` |
 | Telemetry Sandbox | `docker_hardened` (when Docker online) or `subprocess_restricted` | `gvisor` (`--runtime=runsc`) or `docker_hardened` (`--network=none --read-only --cap-drop=ALL`) |
-| Voice & WebRTC | Duplex WebSocket (live Mic PCM16 + WebAudio WAV + Webcam PNG) | LiveKit WebRTC SFU + `CareBridgeLiveKitWorker` + Deepgram/Cartesia/Whisper/Realtime S2S |
+| Voice & WebRTC | Authenticated Duplex WebSocket (`?token=` / BOLA) + 3-step non-diagnostic visual checklist | LiveKit WebRTC SFU + `CareBridgeLiveKitWorker` + Deepgram/Cartesia/Whisper/Realtime S2S + Cloud VLM |
 | LLM Serving | Cloud Teacher API (PHI-scrubbed) + deterministic offline sim | SGLang RadixAttention or vLLM V1 + XGrammar + Multi-LoRA (`--profile gpu`) |
+
+## 4. Deployment Topology: Unified Gateway vs. Standalone Plane Entrypoints
+
+CareBridge Live intentionally supports **two deployment topologies** over the exact same domain modules:
+
+1. **Unified Control-Plane Gateway (`services/gateway/app.py`, port `:8000`) — Default Local & Single-Container Mode:**
+   Composes Planes 1–4 in-process with shared fail-closed RBAC + HIPAA audit logging (`services/common/security.py`), authenticated SSE (`/ag-ui/stream/{thread_id}`) and Duplex WebSocket (`/ws/duplex/{session_id}`), event-driven CMS TCM/RPM activity tracking (`/api/fhir/Bundle/{patient_id}`), and cross-plane HIPAA erasure (`/api/memory/hipaa/erase/{patient_id}`). Integrates live over HTTP with `world/pharmacy_portal` (`:8101`), `world/dme_lab_portal` (`:8102`), and `world/rpm_ehr_sim` (`:8103`, via `GET /fixtures/{patient_id}/telemetry` and `POST /api/webhooks/rpm`).
+2. **Horizontally Scalable Per-Plane Services — Production Multi-Pod Mode:**
+   Each plane also ships an independent ASGI/worker entrypoint (`services/memory_events/api.py`, `services/voice_multimodal/api.py`, `services/llm_platform/api.py`, `services/orchestrator/worker_main.py`) so high-concurrency hospital deployments can scale voice/WebRTC media workers, Temporal workflow workers, and GPU serving routers independently behind an API gateway.

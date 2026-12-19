@@ -198,6 +198,22 @@ class RBACAuthenticator:
 
         raise HTTPException(status_code=401, detail="Invalid or unauthorized bearer token")
 
+    def authenticate_stream_token(
+        self,
+        *,
+        authorization: str | None = None,
+        query_token: str | None = None,
+    ) -> Principal:
+        """Verify Bearer auth from HTTP Authorization header OR EventSource/WebSocket `?token=`."""
+        raw: str | None = None
+        if authorization and authorization.lower().startswith("bearer "):
+            raw = authorization.split(" ", 1)[1]
+        elif query_token:
+            raw = query_token
+        if not raw:
+            raise HTTPException(status_code=401, detail="Missing authentication token")
+        return self.verify_token(raw)
+
     def require_roles(self, allowed_roles: set[Role], action: str):
         """Return a FastAPI dependency enforcing Bearer auth, role check, and HIPAA audit logging."""
 

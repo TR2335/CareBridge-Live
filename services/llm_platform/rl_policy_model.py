@@ -443,7 +443,9 @@ class CareOpsCausalPolicyLM(nn.Module):
         super().__init__()
         self.cfg = cfg
         self.tok_emb = nn.Embedding(cfg.vocab_size, cfg.d_model)
+        nn.init.orthogonal_(self.tok_emb.weight)
         self.pos_emb = nn.Embedding(cfg.max_seq_len, cfg.d_model)
+        nn.init.normal_(self.pos_emb.weight, std=0.1)
         self.blocks = nn.ModuleList(
             [
                 CausalTransformerBlock(
@@ -457,7 +459,14 @@ class CareOpsCausalPolicyLM(nn.Module):
             ]
         )
         self.ln_f = nn.LayerNorm(cfg.d_model)
-        self.lm_head = nn.Linear(cfg.d_model, cfg.vocab_size, bias=False)
+        self.lm_head = LoRALinear(
+            cfg.d_model,
+            cfg.vocab_size,
+            rank=cfg.lora_rank,
+            alpha=cfg.lora_alpha,
+            dropout=cfg.dropout,
+            bias=False,
+        )
         self.register_buffer(
             "causal_mask",
             torch.tril(torch.ones(cfg.max_seq_len, cfg.max_seq_len, dtype=torch.bool)),
@@ -640,15 +649,21 @@ def torch_cispo_loss(
     denom = torch.clamp(mask.sum(), min=1.0)
 
     rho = torch.exp(torch.clamp(new_logprobs - old_logprobs.detach(), min=-10.0, max=10.0))
-    clipped_weight = torch.clamp(rho, min=1.0 - clip_low, max=1.0 + clip_high).detach()
+    # Preserve CISPO's non-zero gradient floor on positive-advantage rare tokens, while
+    # allowing negative-advantage tokens to decay naturally to 0 as p_new -> 0 (preventing
+    # unbounded negative-logit explosion on already-suppressed unsafe rollouts).
+    adv_det = token_advantages.detach()
+    pos_w = torch.clamp(rho, min=1.0 - clip_low, max=1.0 + clip_high)
+    neg_w = torch.clamp(rho, min=0.0, max=1.0 + clip_high)
+    clipped_weight = torch.where(adv_det >= 0.0, pos_w, neg_w).detach()
     was_clipped = ((rho < (1.0 - clip_low)) | (rho > (1.0 + clip_high))).to(dtype=mask.dtype)
     clip_frac = float(((mask * was_clipped).sum() / denom).item())
 
-    log_r = torch.clamp(ref_logprobs.detach() - new_logprobs, min=-10.0, max=10.0)
+    log_r = torch.clamp(ref_logprobs.detach() - new_logprobs, min=-3.0, max=3.0)
     kl_per_tok = torch.exp(log_r) - log_r - 1.0
     mean_kl = (mask * kl_per_tok).sum() / denom
 
-    pg_term = (mask * clipped_weight * token_advantages.detach() * new_logprobs).sum() / denom
+    pg_term = (mask * clipped_weight * adv_det * new_logprobs).sum() / denom
     loss = -pg_term + kl_beta * mean_kl
     return loss, {"mean_kl": float(mean_kl.item()), "clip_fraction": clip_frac}
 
@@ -681,7 +696,7 @@ def torch_gspo_loss(
     clipped_obj = clipped_ratio * adv
     pg_term = torch.minimum(unclipped_obj, clipped_obj)
 
-    log_r = torch.clamp(ref_logprobs.detach() - new_logprobs, min=-10.0, max=10.0)
+    log_r = torch.clamp(ref_logprobs.detach() - new_logprobs, min=-3.0, max=3.0)
     kl_per_tok = torch.exp(log_r) - log_r - 1.0
     mean_kl = (mask * kl_per_tok).sum() / denom
 
@@ -719,7 +734,7 @@ def torch_dapo_clip_loss(
     was_clipped = ((rho < (1.0 - clip_low)) | (rho > (1.0 + clip_high))).to(dtype=mask.dtype)
     clip_frac = float(((mask * was_clipped).sum() / denom).item())
 
-    log_r = torch.clamp(ref_logprobs.detach() - new_logprobs, min=-10.0, max=10.0)
+    log_r = torch.clamp(ref_logprobs.detach() - new_logprobs, min=-3.0, max=3.0)
     kl_per_tok = torch.exp(log_r) - log_r - 1.0
     mean_kl = (mask * kl_per_tok).sum() / denom
 
